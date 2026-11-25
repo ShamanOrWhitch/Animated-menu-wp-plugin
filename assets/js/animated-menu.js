@@ -133,10 +133,12 @@
 
       const title = item.querySelector('.wya-menu__item-title');
       if (status) status.textContent = title ? title.textContent : '';
-      preview(root,item);
+      preview(root, item.dataset.branch ? null : item);   // у пункта с ветками вместо превью — дерево
+      openBranch(item);
     }
 
     function clear() {
+      closeBranch();
       active = null;
       items.forEach(function(x){x.classList.remove('is-focused');});
       root.classList.remove('has-focus');
@@ -144,6 +146,101 @@
       preview(root,null);
       setLookFromMouse();
     }
+
+    // ---------- 0.6.0: ветки (дерево страниц) под пунктом ----------
+    const branches = Array.from(root.querySelectorAll('.wya-menu__branch'));
+    const coarse = window.matchMedia('(hover: none)');
+    let openB = null, closeTimer = 0;
+
+    function branchOf(item) {
+      return item && item.dataset.branch ? document.getElementById(item.dataset.branch) : null;
+    }
+
+    function placeBranch(item, b) {
+      const sr = stage.getBoundingClientRect(), ir = item.getBoundingClientRect();
+      const pad = 8;
+      b.classList.remove('is-flip', 'is-sheet');
+      b.style.left = '0px'; b.style.top = '0px';
+      const bw = b.offsetWidth;
+      // высота с учётом самой длинной раскрытой колонки, чтобы ничего не обрезалось
+      b.classList.add('is-measure');
+      let bh = b.offsetHeight;
+      b.querySelectorAll('.wya-tree--1').forEach(function(ul){
+        bh = Math.max(bh, ul.parentElement.offsetTop + ul.offsetHeight);
+      });
+      b.classList.remove('is-measure');
+      const deep = b.querySelector('.wya-tree--1') ? 230 : 0;   // место под вторую колонку
+      const iL = ir.left - sr.left, iR = ir.right - sr.left, iT = ir.top - sr.top;
+      let left, top = Math.max(pad, Math.min(iT, sr.height - bh - pad));
+      if (sr.width < 560) {
+        // узкий экран: лист снизу на всю ширину, ветки раскрываются внутри
+        b.classList.add('is-sheet');
+        left = pad;
+        top = Math.max(pad, sr.height - b.offsetHeight - pad);
+      } else if (iR + pad + bw + deep <= sr.width - pad) {
+        left = iR + pad;
+      } else if (iL - pad - bw - deep >= pad) {
+        left = iL - pad - bw;
+        b.classList.add('is-flip');
+      } else {
+        left = Math.max(pad, Math.min(iL, sr.width - bw - deep - pad));
+        top = Math.min(sr.height - bh - pad, ir.bottom - sr.top + pad);
+      }
+      b.style.left = left + 'px';
+      b.style.top = top + 'px';
+    }
+
+    function openBranch(item) {
+      clearTimeout(closeTimer);
+      const b = branchOf(item);
+      if (openB && openB !== b) { openB.hidden = true; openB.classList.remove('is-open'); }
+      openB = b;
+      if (!b) return;
+      b.hidden = false;
+      placeBranch(item, b);
+      requestAnimationFrame(function(){ b.classList.add('is-open'); });
+    }
+
+    function closeBranch() {
+      clearTimeout(closeTimer);
+      if (!openB) return;
+      openB.classList.remove('is-open');
+      openB.hidden = true;
+      openB.querySelectorAll('.is-expanded').forEach(function(n){ n.classList.remove('is-expanded'); });
+      openB = null;
+    }
+
+    // курсор ушёл с пункта — даём время дойти до ветки
+    function leaveSoon() {
+      clearTimeout(closeTimer);
+      closeTimer = setTimeout(function(){ if (active) clear(); }, 320);
+    }
+
+    branches.forEach(function(b){
+      b.addEventListener('pointerenter', function(e){ if (e.pointerType !== 'touch') clearTimeout(closeTimer); });
+      b.addEventListener('pointerleave', function(e){ if (e.pointerType !== 'touch') leaveSoon(); });
+      b.addEventListener('focusin', function(){ clearTimeout(closeTimer); });
+      b.addEventListener('focusout', function(e){ if (!b.contains(e.relatedTarget)) leaveSoon(); });
+      // касание: ветка с детьми сначала раскрывается, второе касание — переход
+      b.addEventListener('click', function(e){
+        const link = e.target.closest('.wya-tree__link');
+        const node = link && link.parentElement;
+        if (!node || !node.classList.contains('has-kids')) return;
+        if (coarse.matches && !node.classList.contains('is-expanded')) {
+          e.preventDefault();
+          e.stopPropagation();
+          node.parentElement.querySelectorAll(':scope > .is-expanded').forEach(function(n){ n.classList.remove('is-expanded'); });
+          node.classList.add('is-expanded');
+          if (openB && active) placeBranch(active, openB);
+        }
+      });
+    });
+
+    // касание вне меню закрывает ветку
+    document.addEventListener('pointerdown', function(e){
+      if (!openB || root.contains(e.target)) return;
+      clear();
+    });
 
     window.addEventListener('pointermove', function(e) {
       if (e.pointerType === 'touch') return;
@@ -155,10 +252,16 @@
     items.forEach(function(item, index){
       item.dataset.floatI = String(index);
       item.addEventListener('pointerenter',function(e){
+        clearTimeout(closeTimer);
         if (e.pointerType !== 'touch') focus(item);
       });
       item.addEventListener('focusin',function(){ focus(item); });
-      item.addEventListener('focusout',function(){ if (active === item) clear(); });
+      item.addEventListener('focusout',function(e){
+        if (active !== item) return;
+        const b = branchOf(item);
+        if (b && b.contains(e.relatedTarget)) return;
+        if (b) leaveSoon(); else clear();
+      });
       item.addEventListener('pointerup',function(e){
         if (e.pointerType !== 'touch') return;
         const now = Date.now();
@@ -181,7 +284,9 @@
         }
       });
       item.addEventListener('pointerleave',function(e){
-        if (e.pointerType !== 'touch' && active === item) clear();
+        if (e.pointerType !== 'touch' && active === item) {
+          if (branchOf(item)) leaveSoon(); else clear();
+        }
       });
     });
 

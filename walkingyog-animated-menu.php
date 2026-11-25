@@ -2,12 +2,12 @@
 /**
  * Plugin Name: WalkingYog Animated Space Menu
  * Description: Spatial animated WordPress menu with a central GIF/PNG/MP4, visual focal-point calibration and automatic radial navigation.
- * Version: 0.5.0
+ * Version: 0.6.0
  * Author: WalkingYog
  * Text Domain: walkingyog-animated-menu
  */
 defined('ABSPATH') || exit;
-define('WYA_MENU_VERSION', '0.5.0');
+define('WYA_MENU_VERSION', '0.6.0');
 define('WYA_MENU_FILE', __FILE__);
 define('WYA_MENU_URL', plugin_dir_url(__FILE__));
 define('WYA_MENU_PATH', plugin_dir_path(__FILE__));
@@ -40,6 +40,34 @@ final class WalkingYog_Animated_Menu {
         wp_enqueue_script('wya-menu-admin', WYA_MENU_URL . 'assets/js/admin.js', ['jquery'], WYA_MENU_VERSION, true);
     }
 
+    /**
+     * Дерево веток: [{title, url, description?, new_tab?, children?: [...]}, ...].
+     * Настоящие ссылки в DOM — для навигации, поиска и клавиатуры.
+     */
+    private static function render_tree(array $nodes, int $depth = 0): string {
+        if ($depth > 3) return '';
+        $out = '<ul class="wya-tree wya-tree--' . $depth . '">';
+        foreach ($nodes as $n) {
+            if (empty($n['title'])) continue;
+            $kids = !empty($n['children']) && is_array($n['children']);
+            $out .= '<li class="wya-tree__node' . ($kids ? ' has-kids' : '') . '">';
+            if (!empty($n['url'])) {
+                $blank = !empty($n['new_tab']);
+                $out .= '<a class="wya-tree__link" href="' . esc_url($n['url']) . '"' . ($blank ? ' target="_blank" rel="noopener noreferrer"' : '') . '>';
+            } else {
+                $out .= '<span class="wya-tree__link is-soon">';
+            }
+            $out .= '<span class="wya-tree__title">' . esc_html($n['title']) . '</span>';
+            if (!empty($n['description'])) {
+                $out .= '<span class="wya-tree__desc">' . esc_html($n['description']) . '</span>';
+            }
+            $out .= !empty($n['url']) ? '</a>' : '</span>';
+            if ($kids) $out .= self::render_tree($n['children'], $depth + 1);
+            $out .= '</li>';
+        }
+        return $out . '</ul>';
+    }
+
     public function render_shortcode(array $atts = []): string {
         $settings = WYA_Admin::get_settings();
         $atts = shortcode_atts([
@@ -59,7 +87,8 @@ final class WalkingYog_Animated_Menu {
          * 0.5.0: themes/plugins may add their own menu items (for example the
          * WalkingYog theme adds "Yoga class" for its /yoga/ page). Each item uses
          * the same keys as an admin item: title, url, description, icon, preview,
-         * external, new_tab, enabled, ring, order.
+         * external, new_tab, enabled, ring, order, children (0.6.0: ветки —
+         * дерево [{title, url, description, new_tab, children}], раскрывается при наведении).
          */
         $settings['items'] = apply_filters('wya_menu_items', is_array($settings['items']) ? $settings['items'] : [], $settings);
 
@@ -134,6 +163,7 @@ final class WalkingYog_Animated_Menu {
                             data-ring="<?php echo esc_attr((int) ($item['ring'] ?? 0)); ?>"
                             data-order="<?php echo esc_attr((int) ($item['order'] ?? $index)); ?>"
                             data-preview="<?php echo esc_url($item['preview'] ?? ''); ?>"
+                            <?php if (!empty($item['children'])): ?>data-branch="<?php echo esc_attr($item_id . '-branch'); ?>" aria-haspopup="true"<?php endif; ?>
                         >
                             <span class="wya-menu__item-glow" aria-hidden="true"></span>
                             <span class="wya-menu__item-body">
@@ -148,6 +178,15 @@ final class WalkingYog_Animated_Menu {
                         </a>
                     <?php endforeach; ?>
                 </div>
+
+                <?php /* 0.6.0: ветки пункта — дерево страниц, раскрывается при наведении */
+                foreach ($items as $index => $item):
+                    if (empty($item['children']) || !is_array($item['children'])) continue;
+                    $item_id = $id . '-item-' . $index; ?>
+                    <div class="wya-menu__branch" id="<?php echo esc_attr($item_id . '-branch'); ?>" data-for="<?php echo esc_attr($item_id); ?>" hidden>
+                        <?php echo self::render_tree($item['children']); ?>
+                    </div>
+                <?php endforeach; ?>
 
                 <div class="wya-menu__preview" hidden>
                     <div class="wya-menu__preview-media"></div>
