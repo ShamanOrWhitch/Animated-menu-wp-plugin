@@ -164,12 +164,13 @@
       const bw = b.offsetWidth;
       // высота с учётом самой длинной раскрытой колонки, чтобы ничего не обрезалось
       b.classList.add('is-measure');
+      const top0 = b.getBoundingClientRect().top;
       let bh = b.offsetHeight;
-      b.querySelectorAll('.wya-tree--1').forEach(function(ul){
-        bh = Math.max(bh, ul.parentElement.offsetTop + ul.offsetHeight);
+      b.querySelectorAll('.wya-tree .wya-tree').forEach(function(ul){   // все уровни веток
+        bh = Math.max(bh, ul.getBoundingClientRect().bottom - top0);
       });
       b.classList.remove('is-measure');
-      const deep = b.querySelector('.wya-tree--1') ? 230 : 0;   // место под вторую колонку
+      const deep = (b.querySelector('.wya-tree--2') ? 2 : b.querySelector('.wya-tree--1') ? 1 : 0) * 220;   // место под колонки веток
       const iL = ir.left - sr.left, iR = ir.right - sr.left, iT = ir.top - sr.top;
       let left, top = Math.max(pad, Math.min(iT, sr.height - bh - pad));
       if (sr.width < 560) {
