@@ -159,7 +159,7 @@
     function placeBranch(item, b) {
       const sr = stage.getBoundingClientRect(), ir = item.getBoundingClientRect();
       const pad = 8;
-      b.classList.remove('is-flip', 'is-sheet');
+      b.classList.remove('is-flip', 'is-sheet', 'is-stack');
       b.style.left = '0px'; b.style.top = '0px';
       const bw = b.offsetWidth;
       // высота с учётом самой длинной раскрытой колонки, чтобы ничего не обрезалось
@@ -188,7 +188,15 @@
           left = Math.max(pad, iL - pad - bw);
           b.classList.add('is-flip');
         }
+        // колонки веток сбоку не помещаются — раскрываются вниз внутри панели
+        if (Math.max(spaceR, spaceL) < bw + deep) {
+          b.classList.add('is-stack');
+          // места под раскрытые ветки — до ~360 px, панель поднимается выше пункта
+          top = Math.max(pad, Math.min(iT, sr.height - 360 - pad));
+        }
       }
+      // панель никогда не уходит ниже сцены: остаток прокручивается внутри
+      b.style.maxHeight = Math.max(120, sr.height - top - pad) + 'px';
       b.style.left = left + 'px';
       b.style.top = top + 'px';
     }

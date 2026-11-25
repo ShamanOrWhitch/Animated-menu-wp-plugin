@@ -264,3 +264,22 @@ a.wya-tree__link:focus-visible,
   display: block;
   visibility: hidden;
 }
+
+/* 0.6.3: места сбоку мало — ветки раскрываются внутри панели, панель не выходит за сцену */
+.wya-menu__branch.is-stack {
+  max-height: calc(100% - 16px);
+  overflow: auto;
+}
+.wya-menu__branch.is-stack .wya-tree .wya-tree {
+  position: static;
+  margin: 2px 0 4px 12px;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  min-width: 0;
+}
+.wya-menu__branch.is-sheet,
+.wya-menu__branch.is-stack {
+  max-height: calc(100% - 16px);
+}
