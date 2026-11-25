@@ -2,12 +2,12 @@
 /**
  * Plugin Name: WalkingYog Animated Space Menu
  * Description: Spatial animated WordPress menu with a central GIF/PNG/MP4, visual focal-point calibration and automatic radial navigation.
- * Version: 0.4.4
+ * Version: 0.5.0
  * Author: WalkingYog
  * Text Domain: walkingyog-animated-menu
  */
 defined('ABSPATH') || exit;
-define('WYA_MENU_VERSION', '0.4.4');
+define('WYA_MENU_VERSION', '0.5.0');
 define('WYA_MENU_FILE', __FILE__);
 define('WYA_MENU_URL', plugin_dir_url(__FILE__));
 define('WYA_MENU_PATH', plugin_dir_path(__FILE__));
@@ -54,6 +54,14 @@ final class WalkingYog_Animated_Menu {
         if ($atts['media_type'] !== '') $settings['media']['type'] = sanitize_key($atts['media_type']);
         if ($atts['pivot_x'] !== '') $settings['media']['pivot_x'] = max(0, min(100, (float) $atts['pivot_x']));
         if ($atts['pivot_y'] !== '') $settings['media']['pivot_y'] = max(0, min(100, (float) $atts['pivot_y']));
+
+        /*
+         * 0.5.0: themes/plugins may add their own menu items (for example the
+         * WalkingYog theme adds "Yoga class" for its /yoga/ page). Each item uses
+         * the same keys as an admin item: title, url, description, icon, preview,
+         * external, new_tab, enabled, ring, order.
+         */
+        $settings['items'] = apply_filters('wya_menu_items', is_array($settings['items']) ? $settings['items'] : [], $settings);
 
         if (empty($settings['media']['url']) || empty($settings['items'])) return '';
 

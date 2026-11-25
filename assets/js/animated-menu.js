@@ -2,6 +2,7 @@
   'use strict';
 
   const clamp = (v,min,max) => Math.max(min,Math.min(max,v));
+  const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function targetFor(root) {
     const selector = root.dataset.targetSelector;
@@ -9,19 +10,20 @@
     try { return document.querySelector(selector); } catch(e) { return null; }
   }
 
+  /*
+   * 0.5.0: the host (.cover in the WalkingYog theme) keeps its page position,
+   * but its size now comes from CSS (.wya-menu-host in animated-menu.css,
+   * which the theme may override). The old version forced 180x180 inline
+   * with !important, which squeezed the whole menu onto the face.
+   */
   function mount(root) {
     if (root.dataset.replaceTarget !== '1') return;
     const target = targetFor(root);
     if (!target) return;
 
     if (!target.contains(root)) target.appendChild(root);
-
     target.classList.add('wya-menu-host');
     target.style.setProperty('background-image','none','important');
-    target.style.setProperty('position','relative','important');
-    target.style.setProperty('overflow','visible','important');
-    target.style.setProperty('width','180px','important');
-    target.style.setProperty('height','180px','important');
     if (target.getAttribute('role') === 'img') target.removeAttribute('role');
   }
 
@@ -82,7 +84,7 @@
     const pivotY = parseFloat(root.dataset.pivotY || '50');
     const yawMax = Math.max(0, parseFloat(root.dataset.maxYaw || '12'));
     const pitchMax = Math.max(0, parseFloat(root.dataset.maxPitch || '8'));
-    const smoothing = parseFloat(root.dataset.lookatSmoothing || '0.12');
+    const smoothing = clamp(parseFloat(root.dataset.lookatSmoothing || '0.14') || 0.14, 0.02, 1);
 
     root.style.setProperty('--wya-pivot-x',pivotX+'%');
     root.style.setProperty('--wya-pivot-y',pivotY+'%');
@@ -90,43 +92,44 @@
     root.style.setProperty('--wya-label-width',(parseFloat(root.dataset.labelWidth||'140'))+'px');
     root.style.setProperty('--wya-item-size',(parseFloat(root.dataset.itemSize||'58'))+'px');
 
-    function sceneMetrics() {
-      const mobile = window.matchMedia('(max-width:900px)').matches;
-      const raw = parseFloat(root.dataset[mobile ? 'headMobile' : 'headDesktop']);
-      const wanted = raw > 0 ? raw : (mobile ? 120 : 150);
-      const side = Math.min(stage.clientWidth || 180, stage.clientHeight || 180);
-      const cap = Math.max(96, side * 0.86);
-      const actual = Math.max(96, Math.min(wanted, cap));
-
-      root.style.setProperty('--wya-head-size', actual.toFixed(1) + 'px');
-      root.style.setProperty('--wya-stage-height','100%');
-    }
+    // gaze: a soft ray from the eye point to the focused item
+    const gaze = document.createElement('span');
+    gaze.className = 'wya-menu__gaze';
+    gaze.setAttribute('aria-hidden','true');
+    stage.insertBefore(gaze, stage.querySelector('.wya-menu__items'));
 
     let active = null, targetYaw = 0, targetPitch = 0, yaw = 0, pitch = 0;
     let lastTouchItem = null, lastTouchTime = 0, suppressUntil = 0;
-    let mouseX = window.innerWidth / 2, mouseY = window.innerHeight / 2;
+    let mouseX = null, mouseY = null;
+
+    function headSize() {
+      return parseFloat(getComputedStyle(root).getPropertyValue('--wya-head-size')) || 150;
+    }
+
+    // the eyes sit at the stage centre; dx/dy are relative to them
+    function lookAt(dx, dy) {
+      const reach = headSize() * 1.6;
+      targetYaw = clamp(dx / reach * yawMax, -yawMax, yawMax);
+      targetPitch = clamp(dy / reach * pitchMax, -pitchMax, pitchMax);
+    }
 
     function setLookFromMouse() {
+      if (mouseX === null) { targetYaw = 0; targetPitch = 0; return; }
       const sr = stage.getBoundingClientRect();
       if (!sr.width || !sr.height) return;
-      const px = sr.left + sr.width * pivotX / 100;
-      const py = sr.top + sr.height * pivotY / 100;
-      const dx = (mouseX - px) / (sr.width * 0.38);
-      const dy = (mouseY - py) / (sr.height * 0.38);
-      targetYaw = clamp(dx * yawMax, -yawMax, yawMax);
-      targetPitch = clamp(dy * pitchMax, -pitchMax, pitchMax);
+      const dx = mouseX - (sr.left + sr.width / 2);
+      const dy = mouseY - (sr.top + sr.height / 2);
+      // only follow the pointer while it is near the menu
+      if (Math.abs(dx) > sr.width || Math.abs(dy) > sr.height) { targetYaw = 0; targetPitch = 0; return; }
+      lookAt(dx * 0.6, dy * 0.6);
     }
 
     function focus(item) {
       active = item;
       items.forEach(function(x){ if(x !== item) x.classList.remove('is-focused'); });
       item.classList.add('is-focused');
-
-      const sr = stage.getBoundingClientRect(), ir = item.getBoundingClientRect();
-      const px = sr.left + sr.width * pivotX / 100;
-      const py = sr.top + sr.height * pivotY / 100;
-      targetYaw = clamp((ir.left + ir.width/2 - px) / (sr.width * .38) * yawMax,-yawMax,yawMax);
-      targetPitch = clamp((ir.top + ir.height/2 - py) / (sr.height * .38) * pitchMax,-pitchMax,pitchMax);
+      root.classList.add('has-focus');
+      lookAt(parseFloat(item.dataset.baseX || '0'), parseFloat(item.dataset.baseY || '0'));
 
       const title = item.querySelector('.wya-menu__item-title');
       if (status) status.textContent = title ? title.textContent : '';
@@ -136,12 +139,14 @@
     function clear() {
       active = null;
       items.forEach(function(x){x.classList.remove('is-focused');});
+      root.classList.remove('has-focus');
       if (status) status.textContent = '';
       preview(root,null);
       setLookFromMouse();
     }
 
     window.addEventListener('pointermove', function(e) {
+      if (e.pointerType === 'touch') return;
       mouseX = e.clientX;
       mouseY = e.clientY;
       if (!active) setLookFromMouse();
@@ -153,6 +158,7 @@
         if (e.pointerType !== 'touch') focus(item);
       });
       item.addEventListener('focusin',function(){ focus(item); });
+      item.addEventListener('focusout',function(){ if (active === item) clear(); });
       item.addEventListener('pointerup',function(e){
         if (e.pointerType !== 'touch') return;
         const now = Date.now();
@@ -181,9 +187,30 @@
 
     function cacheBases() {
       items.forEach(function(item){
-        item.dataset.baseX = item.style.getPropertyValue('--wya-x') || '0px';
-        item.dataset.baseY = item.style.getPropertyValue('--wya-y') || '0px';
+        item.dataset.baseX = String(parseFloat(item.style.getPropertyValue('--wya-x')) || 0);
+        item.dataset.baseY = String(parseFloat(item.style.getPropertyValue('--wya-y')) || 0);
       });
+    }
+
+    function updateGaze(t) {
+      if (!active) return;
+      const i = parseInt(active.dataset.floatI || '0', 10);
+      const x = parseFloat(active.dataset.baseX || '0') + (reduceMotion ? 0 : Math.sin(t * 0.65 + i * 0.9) * 5);
+      const y = parseFloat(active.dataset.baseY || '0') + (reduceMotion ? 0 : Math.cos(t * 0.5 + i * 0.7) * 4);
+      // stop the ray at the edge of the item box
+      const hw = active.offsetWidth / 2, hh = active.offsetHeight / 2;
+      const len = Math.hypot(x, y);
+      const k = Math.min(Math.abs(x) > 0 ? hw / Math.abs(x) : Infinity, Math.abs(y) > 0 ? hh / Math.abs(y) : Infinity);
+      const end = Math.max(0, len * (1 - Math.min(1, k)));
+      // start just outside the face: where the ray leaves the head circle
+      const R = headSize() / 2;
+      const hx = (0.5 - pivotX / 100) * R * 2, hy = (0.5 - pivotY / 100) * R * 2;
+      const ux = len ? x / len : 1, uy = len ? y / len : 0;
+      const proj = -(hx * ux + hy * uy);
+      const disc = proj * proj - (hx * hx + hy * hy - R * R);
+      const start = disc > 0 ? Math.max(0, -proj + Math.sqrt(disc)) + 4 : 0;
+      gaze.style.width = Math.max(0, end - start).toFixed(1) + 'px';
+      gaze.style.transform = 'rotate(' + Math.atan2(y, x).toFixed(4) + 'rad) translateX(' + start.toFixed(1) + 'px)';
     }
 
     function loop() {
@@ -192,23 +219,31 @@
       wrap.style.setProperty('--wya-yaw',yaw.toFixed(2)+'deg');
       wrap.style.setProperty('--wya-pitch',(-pitch).toFixed(2)+'deg');
       const t = performance.now() / 1000;
-      items.forEach(function(item){
-        const i = parseInt(item.dataset.floatI || '0', 10);
-        const bx = parseFloat(item.dataset.baseX || '0');
-        const by = parseFloat(item.dataset.baseY || '0');
-        const ox = Math.sin(t * 0.65 + i * 0.9) * 5;
-        const oy = Math.cos(t * 0.5 + i * 0.7) * 4;
-        item.style.setProperty('--wya-x', (bx + ox).toFixed(2) + 'px');
-        item.style.setProperty('--wya-y', (by + oy).toFixed(2) + 'px');
-      });
+      if (!reduceMotion) {
+        items.forEach(function(item){
+          const i = parseInt(item.dataset.floatI || '0', 10);
+          const bx = parseFloat(item.dataset.baseX || '0');
+          const by = parseFloat(item.dataset.baseY || '0');
+          const ox = Math.sin(t * 0.65 + i * 0.9) * 5;
+          const oy = Math.cos(t * 0.5 + i * 0.7) * 4;
+          item.style.setProperty('--wya-x', (bx + ox).toFixed(2) + 'px');
+          item.style.setProperty('--wya-y', (by + oy).toFixed(2) + 'px');
+        });
+      }
+      updateGaze(t);
       requestAnimationFrame(loop);
     }
 
+    let relayoutQueued = false;
     function relayout() {
-      sceneMetrics();
-      if (window.WYARadialLayout) window.WYARadialLayout.layout(root);
-      cacheBases();
-      if (active) requestAnimationFrame(function(){focus(active);});
+      if (relayoutQueued) return;
+      relayoutQueued = true;
+      requestAnimationFrame(function(){
+        relayoutQueued = false;
+        if (window.WYARadialLayout) window.WYARadialLayout.layout(root);
+        cacheBases();
+        if (active) focus(active);
+      });
     }
 
     if (typeof ResizeObserver !== 'undefined') {
@@ -216,8 +251,8 @@
       ro.observe(stage);
     }
     window.addEventListener('resize',relayout,{passive:true});
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(relayout);
     relayout();
-    requestAnimationFrame(relayout);
     loop();
   }
 

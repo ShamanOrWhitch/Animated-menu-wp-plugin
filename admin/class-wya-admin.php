@@ -3,18 +3,18 @@ defined('ABSPATH') || exit;
 
 final class WYA_Admin {
     private const OPTION = 'wya_menu_settings';
-    private const GEOMETRY_MARKER = 'wya_menu_geometry_v2';
+    private const GEOMETRY_MARKER = 'wya_menu_geometry_v3';
 
     public static function defaults(): array {
         return [
             'aria_label' => 'WalkingYog animated menu',
             'media' => ['url'=>'','id'=>0,'type'=>'gif','pivot_x'=>50,'pivot_y'=>50],
             'mount' => ['target_selector'=>'.cover','replace_target'=>1],
-            'scene' => ['head_desktop'=>150,'head_mobile'=>110,'stage_desktop'=>0,'stage_mobile'=>0],
+            'scene' => ['head_desktop'=>190,'head_mobile'=>130,'stage_desktop'=>0,'stage_mobile'=>0],
             'layout' => [
                 'mode'=>'side-balance','radius_desktop'=>148,'radius_mobile'=>108,
-                'ellipse_x'=>1.05,'ellipse_y'=>0.78,'start_angle'=>0,'arc_range'=>110,
-                'ring_gap'=>64,'item_size'=>48,'label_size'=>11,'label_width'=>112
+                'ellipse_x'=>1.15,'ellipse_y'=>0.8,'start_angle'=>0,'arc_range'=>110,
+                'ring_gap'=>64,'item_size'=>48,'label_size'=>13,'label_width'=>160
             ],
             'lookat' => ['max_yaw'=>12,'max_pitch'=>8,'smoothing'=>0.14],
             'preview' => ['enabled'=>1,'width'=>210],
@@ -29,7 +29,7 @@ final class WYA_Admin {
 
         /*
          * 0.4.0 accidentally allowed its scene defaults to become much larger
-         * than the original .cover. On the first 0.4.1 read, preserve media,
+         * than the original .cover. On the first read after an upgrade (0.4.1, 0.5.0), preserve media,
          * Pivot and menu items, but replace only the geometry with the compact
          * replacement-scene defaults.
          */
@@ -84,8 +84,8 @@ final class WYA_Admin {
         $out['mount']['target_selector'] = preg_match('/^[A-Za-z0-9_.#\-\s>\[\]="\':]+$/',$selector) ? $selector : '.cover';
         $out['mount']['replace_target'] = !empty($input['mount']['replace_target']) ? 1 : 0;
 
-        $out['scene']['head_desktop'] = max(72,min(280,(float)($input['scene']['head_desktop'] ?? 150)));
-        $out['scene']['head_mobile'] = max(64,min(200,(float)($input['scene']['head_mobile'] ?? 110)));
+        $out['scene']['head_desktop'] = max(72,min(280,(float)($input['scene']['head_desktop'] ?? 190)));
+        $out['scene']['head_mobile'] = max(64,min(200,(float)($input['scene']['head_mobile'] ?? 130)));
         $out['scene']['stage_desktop'] = 0;
         $out['scene']['stage_mobile'] = 0;
 
@@ -93,15 +93,15 @@ final class WYA_Admin {
         $out['layout']['mode'] = in_array($mode,['side-balance','full-ring'],true) ? $mode : 'side-balance';
         $out['layout']['radius_desktop'] = max(70,min(280,(float)($input['layout']['radius_desktop'] ?? 148)));
         $out['layout']['radius_mobile'] = max(60,min(200,(float)($input['layout']['radius_mobile'] ?? 108)));
-        $out['layout']['ellipse_x'] = max(0.8,min(1.7,(float)($input['layout']['ellipse_x'] ?? 1.12)));
-        $out['layout']['ellipse_y'] = max(0.4,min(1.1,(float)($input['layout']['ellipse_y'] ?? 0.72)));
+        $out['layout']['ellipse_x'] = max(0.8,min(1.7,(float)($input['layout']['ellipse_x'] ?? 1.15)));
+        $out['layout']['ellipse_y'] = max(0.4,min(1.1,(float)($input['layout']['ellipse_y'] ?? 0.8)));
         $out['layout']['start_angle'] = fmod((float)($input['layout']['start_angle'] ?? 0),360);
         if ($out['layout']['start_angle'] < 0) $out['layout']['start_angle'] += 360;
         $out['layout']['arc_range'] = max(60,min(180,(float)($input['layout']['arc_range'] ?? 120)));
         $out['layout']['ring_gap'] = max(36,min(140,(float)($input['layout']['ring_gap'] ?? 64)));
         $out['layout']['item_size'] = max(38,min(72,(float)($input['layout']['item_size'] ?? 48)));
-        $out['layout']['label_size'] = max(9,min(18,(float)($input['layout']['label_size'] ?? 11)));
-        $out['layout']['label_width'] = max(70,min(180,(float)($input['layout']['label_width'] ?? 112)));
+        $out['layout']['label_size'] = max(9,min(18,(float)($input['layout']['label_size'] ?? 13)));
+        $out['layout']['label_width'] = max(70,min(180,(float)($input['layout']['label_width'] ?? 160)));
 
         $out['lookat']['max_yaw'] = max(0,min(32,(float)($input['lookat']['max_yaw'] ?? 12)));
         $out['lookat']['max_pitch'] = max(0,min(24,(float)($input['lookat']['max_pitch'] ?? 8)));
