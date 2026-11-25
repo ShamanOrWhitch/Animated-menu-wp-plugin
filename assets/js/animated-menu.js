@@ -178,14 +178,16 @@
         b.classList.add('is-sheet');
         left = pad;
         top = Math.max(pad, sr.height - b.offsetHeight - pad);
-      } else if (iR + pad + bw + deep <= sr.width - pad) {
-        left = iR + pad;
-      } else if (iL - pad - bw - deep >= pad) {
-        left = iL - pad - bw;
-        b.classList.add('is-flip');
       } else {
-        left = Math.max(pad, Math.min(iL, sr.width - bw - deep - pad));
-        top = Math.min(sr.height - bh - pad, ir.bottom - sr.top + pad);
+        // панель всегда рядом с пунктом, не поверх него: на ту сторону, где больше места;
+        // колонки веток раскрываются туда же, в сторону от пункта
+        const spaceR = sr.width - pad - iR, spaceL = iL - pad;
+        if (spaceR >= spaceL) {
+          left = Math.min(iR + pad, sr.width - pad - bw);
+        } else {
+          left = Math.max(pad, iL - pad - bw);
+          b.classList.add('is-flip');
+        }
       }
       b.style.left = left + 'px';
       b.style.top = top + 'px';
