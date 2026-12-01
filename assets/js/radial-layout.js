@@ -179,7 +179,10 @@
       .map(function (e) { return { ring: e[0], items: e[1] }; });
 
     // the head never takes more than ~half of the stage
-    let head = Math.min(wantedHead, stageH * 0.56, stageW * 0.5);
+    // 0.6.4: предел размера головы, даже если в настройках стоит больше:
+    // ПК до 210 px, телефон до 150 px и не больше ~40% сцены — пунктам нужен воздух
+    const headCap = mobile ? 150 : 210;
+    let head = Math.min(wantedHead, headCap, stageH * 0.4, stageW * 0.42);
     const minHead = Math.min(72, head);
     const modes = preferred === 'full-ring' ? ['full-ring', 'rows'] : ['side-balance', 'full-ring', 'rows'];
     let result = null, usedMode = preferred;
