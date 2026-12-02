@@ -283,3 +283,18 @@ a.wya-tree__link:focus-visible,
 .wya-menu__branch.is-stack {
   max-height: calc(100% - 16px);
 }
+
+/* 0.6.6: компактная панель не меняет ширину при раскрытии веток */
+.wya-menu__branch.is-stack {
+  width: 250px;
+  min-width: 250px;
+  max-width: 250px;
+}
+.wya-menu__branch.is-stack .wya-tree__title {
+  white-space: normal;
+}
+
+/* строка «пункт → открыть»: только в листе на телефоне */
+.wya-tree__self { display: none; }
+.wya-menu__branch.is-sheet .wya-tree__self { display: block; }
+.wya-menu__branch.is-sheet .wya-tree__self .wya-tree__link { color: rgb(var(--wya-accent)); }

@@ -173,6 +173,7 @@
       const deep = (b.querySelector('.wya-tree--2') ? 2 : b.querySelector('.wya-tree--1') ? 1 : 0) * 220;   // место под колонки веток
       const iL = ir.left - sr.left, iR = ir.right - sr.left, iT = ir.top - sr.top;
       let left, top = Math.max(pad, Math.min(iT, sr.height - bh - pad));
+      let stackLimit = 0;
       if (sr.width < 560) {
         // узкий экран: лист снизу на всю ширину, ветки раскрываются внутри
         b.classList.add('is-sheet');
@@ -208,7 +209,8 @@
         if (!placed) {
           // 2) компактная панель (ветки раскрываются внутри) — первое место без лица и пункта
           b.classList.add('is-stack');
-          const h = Math.min(bh, 360, sr.height - 2 * pad);
+          const bw = b.offsetWidth;   // в этом режиме ширина постоянная (CSS), панель не растёт при раскрытии
+          const h = Math.min(b.offsetHeight, sr.height - 2 * pad);   // высота закрытой панели
           const gap = 16;
           const sideX = outRight ? iR + gap : iL - gap - bw;
           const edgeX = outRight ? iR - bw : iL;
@@ -220,17 +222,41 @@
             [outRight ? sr.width - pad - bw : pad, pad],   // в наружный угол сцены
             [outRight ? sr.width - pad - bw : pad, sr.height - pad - h]
           ];
-          let best = null;
+          // другие пункты меню тоже по возможности не закрываем
+          const others = items.filter(function (o) { return o !== item; }).map(function (o) {
+            const r = o.getBoundingClientRect();
+            return { l: r.left - sr.left - 6, r: r.right - sr.left + 6, t: r.top - sr.top - 6, b: r.bottom - sr.top + 6 };
+          });
+          function overOthers(x, y, w, hh) {
+            let area = 0;
+            others.forEach(function (o) {
+              const ow = Math.min(x + w, o.r) - Math.max(x, o.l), oh = Math.min(y + hh, o.b) - Math.max(y, o.t);
+              if (ow > 0 && oh > 0) area += ow * oh;
+            });
+            return area;
+          }
+          // ещё варианты: вдоль наружного края сцены по высоте
+          for (let yy = pad; yy + h <= sr.height - pad; yy += 40) {
+            cands.push([outRight ? sr.width - pad - bw : pad, yy]);
+          }
+          let best = null, bestArea = Infinity;
           for (const c of cands) {
             const x = clampX(c[0], bw), y = clampY(c[1], h);
-            if (!hitsHead(x, y, bw, h) && !hitsItem(x, y, bw, h)) { best = [x, y]; break; }
+            const area = overOthers(x, y, bw, h);
+            if (hitsHead(x, y, bw, h) || hitsItem(x, y, bw, h)) continue;
+            if (area < bestArea) { best = [x, y]; bestArea = area; if (area === 0) break; }
           }
           if (!best) best = [clampX(sideX, bw), clampY(iT, h)];
           left = best[0]; top = best[1];
+          // раскрытые ветки растут вниз, но не налезают на свой пункт и на лицо: дальше — прокрутка
+          let limit = sr.height - pad - top;
+          if (left < iR + 12 && left + bw > iL - 12 && top < iT) limit = Math.min(limit, iT - 12 - top);
+          if (left < hx + hR && left + bw > hx - hR && top < hy - hR) limit = Math.min(limit, hy - hR - top);
+          stackLimit = Math.max(h, limit);
         }
       }
-      // панель никогда не уходит ниже сцены: остаток прокручивается внутри
-      b.style.maxHeight = Math.max(120, sr.height - top - pad) + 'px';
+      // панель никогда не уходит ниже сцены (и не налезает на пункт): остаток прокручивается внутри
+      b.style.maxHeight = (stackLimit || Math.max(120, sr.height - top - pad)) + 'px';
       b.style.left = left + 'px';
       b.style.top = top + 'px';
     }
@@ -241,6 +267,22 @@
       if (openB && openB !== b) { openB.hidden = true; openB.classList.remove('is-open'); }
       openB = b;
       if (!b) return;
+      // первая строка листа на телефоне — сам пункт (лист закрывает его кнопку)
+      if (!b.querySelector('.wya-tree__self')) {
+        const ul = b.querySelector('.wya-tree--0');
+        const t = item.querySelector('.wya-menu__item-title');
+        if (ul && t) {
+          const li = document.createElement('li');
+          li.className = 'wya-tree__node wya-tree__self';
+          const a = document.createElement('a');
+          a.className = 'wya-tree__link';
+          a.href = item.href;
+          a.innerHTML = '<span class="wya-tree__title"></span>';
+          a.firstChild.textContent = t.textContent.replace(/s*›s*$/, '') + ' → открыть';
+          li.appendChild(a);
+          ul.insertBefore(li, ul.firstChild);
+        }
+      }
       b.hidden = false;
       placeBranch(item, b);
       requestAnimationFrame(function(){ b.classList.add('is-open'); });
