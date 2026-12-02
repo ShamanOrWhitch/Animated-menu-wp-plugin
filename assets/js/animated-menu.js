@@ -179,20 +179,54 @@
         left = pad;
         top = Math.max(pad, sr.height - b.offsetHeight - pad);
       } else {
-        // панель всегда рядом с пунктом, не поверх него: на ту сторону, где больше места;
-        // колонки веток раскрываются туда же, в сторону от пункта
-        const spaceR = sr.width - pad - iR, spaceL = iL - pad;
-        if (spaceR >= spaceL) {
-          left = Math.min(iR + pad, sr.width - pad - bw);
-        } else {
-          left = Math.max(pad, iL - pad - bw);
-          b.classList.add('is-flip');
+        // 0.6.5: дерево всегда наружу — в сторону от головы, никогда не на лицо и не на пункт.
+        const cx = sr.width / 2, cy = sr.height / 2;
+        const hs = headSize(), hR = hs / 2 + 12;
+        const hx = cx + (0.5 - pivotX / 100) * hs, hy = cy + (0.5 - pivotY / 100) * hs;
+        const itemMidX = (iL + iR) / 2;
+        const outRight = itemMidX >= cx;
+        const iB = ir.bottom - sr.top;
+        function hitsHead(x, y, w, h) {
+          const nx = Math.max(x, Math.min(hx, x + w)), ny = Math.max(y, Math.min(hy, y + h));
+          return (hx - nx) * (hx - nx) + (hy - ny) * (hy - ny) < hR * hR;
         }
-        // колонки веток сбоку не помещаются — раскрываются вниз внутри панели
-        if (Math.max(spaceR, spaceL) < bw + deep) {
+        function hitsItem(x, y, w, h) {
+          return !(x + w <= iL - 12 || x >= iR + 12 || y + h <= iT - 12 || y >= iB + 12);   // запас: пункт растёт при наведении
+        }
+        function clampX(x, w) { return Math.max(pad, Math.min(x, sr.width - pad - w)); }
+        function clampY(y, h) { return Math.max(pad, Math.min(y, sr.height - pad - h)); }
+        // 1) колонки сбоку наружу, если хватает места
+        const sideRoom = outRight ? sr.width - pad - iR : iL - pad;
+        let placed = false;
+        if (sideRoom >= bw + deep + pad) {
+          left = outRight ? iR + 16 : iL - 16 - bw;
+          if (!outRight) b.classList.add('is-flip');
+          top = clampY(iT, bh);
+          placed = !hitsHead(left, top, bw + deep, bh);
+          if (!placed) b.classList.remove('is-flip');
+        }
+        if (!placed) {
+          // 2) компактная панель (ветки раскрываются внутри) — первое место без лица и пункта
           b.classList.add('is-stack');
-          // места под раскрытые ветки — до ~360 px, панель поднимается выше пункта
-          top = Math.max(pad, Math.min(iT, sr.height - 360 - pad));
+          const h = Math.min(bh, 360, sr.height - 2 * pad);
+          const gap = 16;
+          const sideX = outRight ? iR + gap : iL - gap - bw;
+          const edgeX = outRight ? iR - bw : iL;
+          const cands = [
+            [sideX, iT],                    // сбоку наружу
+            [sideX, iB - h],
+            [edgeX, iB + gap],              // под пунктом
+            [edgeX, iT - gap - h],          // над пунктом
+            [outRight ? sr.width - pad - bw : pad, pad],   // в наружный угол сцены
+            [outRight ? sr.width - pad - bw : pad, sr.height - pad - h]
+          ];
+          let best = null;
+          for (const c of cands) {
+            const x = clampX(c[0], bw), y = clampY(c[1], h);
+            if (!hitsHead(x, y, bw, h) && !hitsItem(x, y, bw, h)) { best = [x, y]; break; }
+          }
+          if (!best) best = [clampX(sideX, bw), clampY(iT, h)];
+          left = best[0]; top = best[1];
         }
       }
       // панель никогда не уходит ниже сцены: остаток прокручивается внутри
