@@ -58,14 +58,18 @@
 
     const stage = root.querySelector('.wya-menu__stage');
     const ir = item.getBoundingClientRect(), sr = stage.getBoundingClientRect();
-    const width = box.offsetWidth || 210;
+    const width = parseFloat(box.style.width) || 210;
+    // 0.7.0: у нижних пунктов превью стоит под пунктом, а где снизу нет места, сбоку: лицо остаётся открытым.
+    const low = ir.top + ir.height / 2 > sr.top + sr.height / 2, tall = width * 0.5625 + 44;
+    const under = low && ir.bottom + 14 + tall < window.innerHeight;
     let left = ir.left - sr.left + ir.width / 2;
-    let top = ir.top - sr.top - 14;
+    let top = under ? ir.bottom - sr.top + 14 : low ? ir.bottom - sr.top : ir.top - sr.top - 14;
+    if (low && !under) left += (ir.left + ir.width / 2 < sr.left + sr.width / 2 ? -1 : 1) * (ir.width / 2 + width / 2 + 14);
     left = clamp(left,width/2+8,sr.width-width/2-8);
-    top = Math.max(8,top);
+    top = under ? top : Math.max(8,top);
     box.style.left = left + 'px';
     box.style.top = top + 'px';
-    box.style.transform = 'translate(-50%,-100%)';
+    box.style.transform = under ? 'translate(-50%,0)' : 'translate(-50%,-100%)';
     box.hidden = false;
   }
 

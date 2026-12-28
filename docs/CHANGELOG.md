@@ -19,3 +19,10 @@
 - Touch: the first tap on the item opens the branches, a tap on a branch with pages expands it in place, the second tap follows the link. On narrow stages the branches open as a sheet across the stage.
 - Branch links are real anchors in the page (navigation, search engines, keyboard).
 - Items with branches show the tree instead of the hover preview.
+
+## 0.7.0 — Trobot lives in the menu
+
+- New item «Тробот» with the page `/trobot/`: the real desk of the trading robot (palms and storm clouds on the chart), running wholly in the guest's browser. Play money only; no wallet, no key, no password, nothing is sent to the site.
+- The files are in `robot/`. They are built, not written by hand: `node tools/guest.mjs <plugin>/robot` in the repository TRoBot.
+- The preview of a low item opens under it (or beside it), never over the face.
+- The item stands after the theme's own line-up; a checkbox in «Пункты меню» hides it.

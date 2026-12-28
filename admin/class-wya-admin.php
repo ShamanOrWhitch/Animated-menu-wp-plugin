@@ -18,6 +18,7 @@ final class WYA_Admin {
             ],
             'lookat' => ['max_yaw'=>12,'max_pitch'=>8,'smoothing'=>0.14],
             'preview' => ['enabled'=>1,'width'=>210],
+            'robot' => ['enabled'=>1],
             'items' => []
         ];
     }
@@ -108,6 +109,7 @@ final class WYA_Admin {
         $out['lookat']['smoothing'] = max(0.05,min(0.4,(float)($input['lookat']['smoothing'] ?? 0.14)));
         $out['preview']['enabled'] = !empty($input['preview']['enabled']) ? 1 : 0;
         $out['preview']['width'] = max(140,min(360,(float)($input['preview']['width'] ?? 210)));
+        $out['robot']['enabled'] = !empty($input['robot']['enabled']) ? 1 : 0;
 
         $out['items'] = [];
         foreach (is_array($input['items'] ?? null) ? $input['items'] : [] as $index=>$item) {
@@ -222,6 +224,7 @@ final class WYA_Admin {
 
                 <section class="wya-panel">
                     <h2>6. Пункты меню</h2>
+                    <p><label><input type="checkbox" name="wya_menu_settings[robot][enabled]" value="1" <?php checked(!empty($s['robot']['enabled'])); ?>> Показывать пункт «Тробот» (учебный пульт робота, страница <code>/trobot/</code>).</label></p>
                     <p>Каждый пункт остаётся настоящим <code>&lt;a href&gt;</code>. На desktop выбирается только фактически наведённый пункт. На touch первый тап фокусирует, второй открывает.</p>
                     <div id="wya-items" class="wya-items">
                         <?php foreach ($s['items'] as $i=>$item): self::render_item($i,$item); endforeach; ?>

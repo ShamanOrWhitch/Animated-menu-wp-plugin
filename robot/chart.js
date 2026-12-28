@@ -1,0 +1,297 @@
+"use strict";
+/* The picture: candles with prices and time, the indicators under them, and the order book with the tape beside them.
+   The scale of the picture is the owner's; the candles the bot decides by are set apart, in the fine settings. */
+const Chart = { tf: 60, parts: { ma: true, figs: true, vol: true, rsi: true, cmo: false, walls: true, flow: true, cells: false, poc: true }, step: 1, count: 120, off: 0, data: null, flow: null, state: null, at: null, busy: false, error: "" };
+try { const k = JSON.parse(localStorage.getItem("trobot-chart")); if (k) { if ([1, 5, 15, 60, 240, 1440].includes(k.tf)) Chart.tf = k.tf; if ([1, 5, 10, 50].includes(k.step)) Chart.step = k.step; for (const p in Chart.parts) if (typeof k.parts?.[p] === "boolean") Chart.parts[p] = k.parts[p]; } } catch { /* the first time */ }
+// rise, fall: the candles, violet and gold as the owner wants them; up, down: good and bad everywhere else.
+const COLOR = { rise: "#a866ff", fall: "#ffc62e", sell: "#ff5a36", up: "#3dff7c", down: "#ff5a36", grid: "#12302f", text: "#8fb8a8", bright: "#e8dfae", ma: "#6ff0c0", slow: "#5cc8ff", back: "#061014" };
+const MONTH = ["янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
+
+// A round step for the axis: 1, 2 or 5 of some power of ten.
+function niceStep(span, count) { const raw = span / Math.max(1, count), ten = 10 ** Math.floor(Math.log10(raw)); return ten * ([1, 2, 5].find((x) => x * ten >= raw) || 10); }
+const places = (step) => Math.max(0, Math.min(8, -Math.floor(Math.log10(step) + 1e-9)));
+function smaLine(c, n) { const out = []; let sum = 0; for (let i = 0; i < c.length; i += 1) { sum += c[i]; if (i >= n) sum -= c[i - n]; out.push(i >= n - 1 ? sum / n : null); } return out; }
+function rsiLine(c, n = 14) { const out = [null]; let up = 0, down = 0; for (let i = 1; i < c.length; i += 1) { const d = c[i] - c[i - 1], u = Math.max(d, 0), w = Math.max(-d, 0); if (i <= n) { up += u / n; down += w / n; } else { up = (up * (n - 1) + u) / n; down = (down * (n - 1) + w) / n; } out.push(i < n ? null : down ? 100 - 100 / (1 + up / down) : up ? 100 : 50); } return out; }
+function cmoLine(c, n = 9) { return c.map((_, i) => { if (i < n) return null; let u = 0, w = 0; for (let j = i - n + 1; j <= i; j += 1) { const d = c[j] - c[j - 1]; if (d > 0) u += d; else w -= d; } return u + w ? 100 * (u - w) / (u + w) : 0; }); }
+// The history is told in the time of the exchange, the live market in the owner's.
+function clockOf(t, off) { const d = new Date(t), g = off ? "getUTC" : "get"; return { y: d[g + "FullYear"](), m: d[g + "Month"](), d: d[g + "Date"](), hm: String(d[g + "Hours"]()).padStart(2, "0") + ":" + String(d[g + "Minutes"]()).padStart(2, "0") }; }
+
+function sized(el) { const k = Math.min(2, devicePixelRatio || 1), W = Math.max(200, Math.round(el.clientWidth)), H = Math.max(200, Math.round(el.clientHeight)); if (el.width !== W * k || el.height !== H * k) { el.width = W * k; el.height = H * k; } const g = el.getContext("2d"); g.setTransform(k, 0, 0, k, 0, 0); g.fillStyle = COLOR.back; g.fillRect(0, 0, W, H); g.font = "700 12px Consolas,monospace"; g.textBaseline = "middle"; g.textAlign = "left"; return { g, W, H }; }
+function closedChart(text) { Chart.data = Chart.flow = null; $("side").hidden = true; const { g } = sized($("crt")); g.fillStyle = COLOR.up; g.fillText(text, 20, 28); }
+
+/* The point of control: the price at which the crowd was the busiest in the candles in sight, and the place around it where
+   seven tenths of all was done. The volume of a candle is laid evenly between its low and its high; where the history has no
+   volume, the time spent at a price is counted instead. rows: [[price from, to, sum], ...] of the clusters, when they are there. */
+function pocOf(ks, rows = null) {
+  let list = rows, time = false; if (!list) {
+    const lo = Math.min(...ks.map((k) => k[3])), hi = Math.max(...ks.map((k) => k[2])), n = 60, step = (hi - lo) / n; if (!(step > 0)) return null; time = !ks.some((k) => k[5] > 0); const sum = new Array(n).fill(0);
+    for (const k of ks) { const a = Math.max(0, Math.min(n - 1, Math.floor((k[3] - lo) / step))), b = Math.max(a, Math.min(n - 1, Math.ceil((k[2] - lo) / step) - 1)), x = (time ? 1 : k[5] * (k[2] + k[3]) / 2) / (b - a + 1); for (let i = a; i <= b; i += 1) sum[i] += x; } list = sum.map((x, i) => [lo + i * step, lo + (i + 1) * step, x]);
+  }
+  if (list.length < 3) return null; list = [...list].sort((a, b) => a[0] - b[0]); const whole = list.reduce((a, x) => a + x[2], 0); if (!(whole > 0)) return null; let top = 0; list.forEach((x, i) => { if (x[2] > list[top][2]) top = i; });
+  let a = top, b = top, got = list[top][2]; while (got < whole * 0.7 && (a > 0 || b < list.length - 1)) { const down = a > 0 ? list[a - 1][2] : -1, up = b < list.length - 1 ? list[b + 1][2] : -1; if (up >= down) got += list[b += 1][2]; else got += list[a -= 1][2]; }
+  return { price: (list[top][0] + list[top][1]) / 2, low: list[a][0], high: list[b][1], part: list[top][2] / whole, sum: list[top][2], time };
+}
+
+function paintChart(s) {
+  Chart.state = s;
+  each("[data-tf]", (b) => { const on = Number(b.dataset.tf) === Chart.tf; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); b.disabled = s.place === "offline" && Number(b.dataset.tf) < 15; });
+  each("[data-part]", (b) => { const on = Chart.parts[b.dataset.part]; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); b.hidden = s.place === "offline" && ["flow", "walls", "cells"].includes(b.dataset.part); });
+  each("[data-step]", (b) => { const on = Number(b.dataset.step) === Chart.step; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+  drawHand(s);
+  $("side").hidden = s.place === "offline" || !Chart.parts.flow;
+  const { g, W, H } = sized($("crt")), off = s.place === "offline", d = Chart.data, fits = d && d.place === s.place && d.symbol === s.config.symbol && d.tf === Chart.tf, all = fits ? d.candles : [];
+  $("dollars").hidden = !s.couple; document.body.classList.toggle("couple", !!s.couple);
+  if (all.length < 2) { g.fillStyle = COLOR.up; g.fillText(Chart.error || s.error || (off ? !fits ? "ОТКРЫВАЮ ИСТОРИЮ…" : "НЕТ ИСТОРИИ: нажми ОБНОВИТЬ ИСТОРИЮ" : "ЖДУ РЫНОК…"), 20, 28); if (!$("side").hidden) paintFlow(); return; }
+  Chart.count = Math.max(6, Math.min(all.length, Chart.count)); Chart.off = Math.max(0, Math.min(all.length - Chart.count, Chart.off));
+  const end = all.length - Math.round(Chart.off), start = Math.max(0, end - Math.round(Chart.count)), ks = all.slice(start, end), closes = all.map((k) => k[4]);
+  const right = W - 74, low = ["rsi", "cmo"].filter((p) => Chart.parts[p]), band = Math.min(96, Math.round(H * 0.17)), bottom = H - 22 - low.length * band, w = (right - 34) / ks.length, X = (i) => i * w + w / 2;
+  // The price scale is made by the candles; the bot's own lines may widen it a little, never squeeze them.
+  let top = Math.max(...ks.map((k) => k[2])), base = Math.min(...ks.map((k) => k[3])); const tall = top - base || top * 0.001;
+  for (const p of [s.position?.avg, ...s.orders.map((o) => o.price)]) if (p && p < top + tall * 0.35 && p > base - tall * 0.35) { top = Math.max(top, p); base = Math.min(base, p); }
+  const span = top - base || top * 0.001, room = bottom - 46, y = (p) => 26 + (top - p) / span * room, value = (py) => top - (py - 26) / room * span;
+  // Prices.
+  const step = niceStep(span, room / 46), n = places(step), fix = (p) => p.toFixed(Math.max(n, 0)), now = s.price ?? closes.at(-1), nowY = Math.max(10, Math.min(bottom - 8, y(now)));
+  g.lineWidth = 1; for (let p = Math.ceil(base / step) * step; p <= top + step * 0.01; p += step) { g.fillStyle = COLOR.grid; g.fillRect(0, Math.round(y(p)), right, 1); if (Math.abs(y(p) - nowY) > 16) { g.fillStyle = COLOR.text; g.fillText(fix(p), right + 6, y(p)); } }   // the price of this moment is never covered
+  // What the clusters are asked for: the candles in sight, in rows as high as a line of text.
+  const cells = Chart.parts.cells && !off && s.tape, tick = Chart.flow?.symbol === s.config.symbol && Chart.flow.tick || 0;
+  Chart.want = cells ? { from: ks[0][0], to: ks.at(-1)[0], step: Math.max(tick, niceStep(span, room / 13)) } : null;
+  const shown = cells && w >= 12 && Chart.cells?.place === s.place && Chart.cells.symbol === s.config.symbol && Chart.cells.tf === Chart.tf ? new Map(Chart.cells.candles.map((c) => [c[0], c])) : null, thin = Math.max(3, w * 0.1);
+  // Time: a new day is said with its date, a new month in the big scales.
+  let last = -1e9, was = start > 0 ? clockOf(all[start - 1][0], off) : null;
+  ks.forEach((k, i) => {
+    const c = clockOf(k[0], off), day = !was || c.d !== was.d || c.m !== was.m, big = Chart.tf >= 240, month = !was || c.m !== was.m; was = c;
+    const strong = big ? month : day; if (X(i) - last < (strong ? 46 : 78) || X(i) > right - 24 || (!strong && !(big ? day : Math.floor(k[0] / 6e4) % (Chart.tf * Math.max(1, Math.round(80 / w))) < Chart.tf))) return;
+    last = X(i); g.fillStyle = COLOR.grid; g.fillRect(Math.round(X(i)), 8, 1, H - 30); g.fillStyle = strong ? COLOR.bright : COLOR.text; g.textAlign = "center";
+    g.fillText(big ? month ? MONTH[c.m] + (c.m === 0 || i === 0 ? " " + c.y : "") : String(c.d) : day ? `${c.d} ${MONTH[c.m]}` : c.hm, Math.max(22, X(i)), H - 10); g.textAlign = "left";
+  });
+  // Volume is the hills.
+  if (Chart.parts.vol) {
+    const most = Math.max(...ks.map((k) => k[5])) || 1, hill = (k) => Math.max(2, Math.round(k[5] / most * room * 0.17 / 3) * 3);
+    ks.forEach((k, i) => { g.fillStyle = k[4] >= k[1] ? "#7a3510" : "#5a250d"; g.fillRect(i * w, bottom - hill(k), Math.max(1, Math.ceil(w)), hill(k)); });
+  }
+  const path = (vals, color, Y) => { g.strokeStyle = color; g.lineWidth = 1.5; g.beginPath(); let pen = false; for (let i = start; i < end; i += 1) { const v = vals[i]; if (v === null) { pen = false; continue; } if (pen) g.lineTo(X(i - start), Y(v)); else g.moveTo(X(i - start), Y(v)); pen = true; } g.stroke(); g.lineWidth = 1; };
+  g.save(); g.beginPath(); g.rect(0, 0, right, bottom); g.clip();
+  const ma = smaLine(closes, 50), slow = smaLine(closes, 200);
+  if (shown) paintCells(g, { ks, y, w, thin, shown, step: Chart.cells.step, bottom });
+  // A candle with clusters stands aside, thin, at the left of its place.
+  ks.forEach((k, i) => { const up = k[4] >= k[1]; g.fillStyle = up ? COLOR.rise : COLOR.fall; if (shown?.has(k[0])) { g.fillRect(i * w + 1 + thin / 2 - 0.5, y(k[2]), 1, Math.max(1, y(k[3]) - y(k[2]))); g.fillRect(i * w + 1, y(Math.max(k[1], k[4])), thin, Math.max(1.5, Math.abs(y(k[1]) - y(k[4])))); return; } g.fillRect(Math.round(X(i)) - (w > 6 ? 1 : 0), y(k[2]), w > 6 ? 2 : 1, Math.max(1, y(k[3]) - y(k[2]))); g.fillRect(i * w + w * 0.14, y(Math.max(k[1], k[4])), Math.max(1, w * 0.72), Math.max(1.5, Math.abs(y(k[1]) - y(k[4])))); });
+  if (Chart.parts.ma) { path(ma, COLOR.ma, y); path(slow, COLOR.slow, y); }
+  // Where the crowd was: out of the clusters when they are on, else out of the candles.
+  let poc = null; if (Chart.parts.poc) { let rows = null; if (shown) { const m = new Map(), st = Chart.cells.step; for (const k of ks) for (const [q, b1, s1] of shown.get(k[0])?.[2] || []) m.set(q, (m.get(q) || 0) + b1 + s1); if (m.size > 2) rows = [...m].map(([q, x]) => [q * st, (q + 1) * st, x]); } poc = pocOf(ks, rows); if (poc) { const a = Math.max(20, y(poc.high)), b = Math.min(bottom, y(poc.low)); g.fillStyle = "#ff4fd81c"; g.fillRect(0, a, right, b - a); } }
+  // The icebergs: from the moment one was noticed to its end, at its own price.
+  if (Chart.parts.walls && s.tape) for (const e of s.tape.here) {
+    const to = e.end || Date.now(); if (to < ks[0][0] || e.t > ks.at(-1)[0] + Chart.tf * 6e4) continue; const spot = (t) => Math.max(0, Math.min(right, (ks.findLastIndex((k) => k[0] <= t) + 0.5) * w)), a = spot(e.t), b = Math.max(a + 3, spot(to)), q = y(e.price);
+    g.fillStyle = e.side > 0 ? "#7de8ff" : "#ffb3e6"; g.fillRect(a, q - 1.5, b - a, 3); g.beginPath(); g.moveTo(a, q - 6); g.lineTo(a + 6, q); g.lineTo(a, q + 6); g.lineTo(a - 6, q); g.closePath(); g.fill(); g.strokeStyle = "#000"; g.stroke();
+  }
+  if (d.runs) paintRuns(g, { d, ks, y, w, bottom }); paintSigns(g, { d, ks, w, right, bottom }); paintPuts(g, { s, ks, y, w, right, bottom });
+  if (Chart.parts.figs && d.ways) paintEyes(g, { d, ks, X, y, w, right, bottom });
+  // What the bot has done: a triangle at its candle.
+  for (const f of s.fills) if (f.symbol === s.config.symbol) { const i = ks.findIndex((k, j) => f.time >= k[0] && (j === ks.length - 1 ? f.time < k[0] + Chart.tf * 6e4 : f.time < ks[j + 1][0])); if (i < 0) continue; const up = f.side === "Buy", py = y(f.price), q = up ? 1 : -1; g.fillStyle = up ? "#fff" : COLOR.sell; g.strokeStyle = "#000"; g.beginPath(); g.moveTo(X(i), py); g.lineTo(X(i) - 6, py + 11 * q); g.lineTo(X(i) + 6, py + 11 * q); g.closePath(); g.fill(); g.stroke(); }
+  g.restore();
+  // Lines of the bot. One that is out of the picture is named at its edge with an arrow.
+  const tags = [], line = (p, color, text, dash) => {
+    const at = y(p), out = at < 18 ? -1 : at > bottom - 4 ? 1 : 0; if (!out) { g.strokeStyle = color; g.setLineDash(dash); g.beginPath(); g.moveTo(0, at); g.lineTo(right, at); g.stroke(); g.setLineDash([]); }
+    if (text) tags.push({ at: out ? out < 0 ? 18 : bottom - 10 : at, color, text: text + " " + price(p) + (out ? out < 0 ? " ↑" : " ↓" : "") });
+  };
+  if (d.lines) { line(d.lines.high, "#ff8a5c", "предел, POLIS дорогой", [10, 4]); line(d.lines.mid, "#e8dfae", "середина", [2, 4]); line(d.lines.low, "#6be3a0", "предел, POLIS дешёвый", [10, 4]); if (d.lines.store && Math.abs(d.lines.store[1] / d.lines.high - 1) > 0.005) { line(d.lines.store[1], "#37d3ff", "выше: вкинуть ATLAS", [3, 3]); line(d.lines.store[0], "#37d3ff", "ниже: вкинуть POLIS", [3, 3]); } }
+  if (poc) line(poc.price, "#ff4fd8", poc.time ? "ПОК, дольше всего здесь" : "ПОК " + brief(poc.sum) + "$", []);
+  const v = s.view;
+  if (Chart.parts.walls && v && !off) for (const [l, color] of [[v.walls.a, "#b8442c"], [v.walls.b, "#1f9e52"]]) for (const x of [...l].filter((p) => y(p.price) > 18 && y(p.price) < bottom).sort((p, q) => !!q.iceberg - !!p.iceberg || q.times - p.times).filter((p, i, a) => !a.slice(0, i).some((q) => Math.abs(y(q.price) - y(p.price)) < 15)).slice(0, 4)) line(x.price, color, x.iceberg ? "айсберг" : "плотн ×" + Math.round(x.times), [2, 5]);
+  for (const o of s.orders) line(o.price, COLOR.ma, { TP: "цель", SL: "стоп" }[o.role] || o.role, [10, 3]);
+  if (s.position) line(s.position.avg, "#ffffff", "вход", []);
+  if (cells) { const text = Chart.cellsError || (w < 12 ? "КЛАСТЕРЫ: сделай крупнее, кнопка +" : Chart.cells?.left ? "КЛАСТЕРЫ: читаю запись, осталось файлов " + Chart.cells.left : shown && !ks.some((k) => shown.has(k[0])) ? "КЛАСТЕРОВ НЕТ: эти свечи не записаны" + (s.tape.on ? "" : ", нажми ЗАПИСЫВАТЬ СТАКАН") : ""); if (text) { g.fillStyle = "#061014dd"; g.fillRect(right - g.measureText(text).width - 16, 24, g.measureText(text).width + 12, 18); g.fillStyle = COLOR.bright; g.fillText(text, right - g.measureText(text).width - 10, 33); } }
+  g.strokeStyle = COLOR.up; g.setLineDash([1, 3]); g.beginPath(); g.moveTo(0, y(now)); g.lineTo(right, y(now)); g.stroke(); g.setLineDash([]);
+  // The words stand on the left: on the right there is only the price of now.
+  tags.sort((a, b) => a.at - b.at).forEach((t, i) => { t.at = Math.max(t.at, 29); if (i) t.at = Math.max(t.at, tags[i - 1].at + 15); const wide = g.measureText(t.text).width + 8; g.fillStyle = "#061014dd"; g.fillRect(2, t.at - 8, wide, 15); g.fillStyle = t.color; g.fillText(t.text, 6, t.at); });
+  g.fillStyle = COLOR.up; g.fillRect(right, nowY - 9, 74, 18); g.fillStyle = COLOR.back; g.fillText(price(now), right + 6, nowY);
+  // The indicators, each in its own band.
+  const lines = { rsi: Chart.parts.rsi ? rsiLine(closes) : null, cmo: Chart.parts.cmo ? cmoLine(closes) : null };
+  low.forEach((name, i) => {
+    const t = bottom + i * band, [a, b, marks] = name === "rsi" ? [0, 100, [30, 50, 70]] : [-100, 100, [-50, 0, 50]], Y = (q) => t + 8 + (b - q) / (b - a) * (band - 14); g.fillStyle = "#1c4a47"; g.fillRect(0, t, W, 1);
+    g.fillStyle = "#0b2320"; g.fillRect(0, Y(marks[2]), right, Y(marks[0]) - Y(marks[2])); for (const m of marks) { g.fillStyle = COLOR.grid; g.fillRect(0, Math.round(Y(m)), right, 1); g.fillStyle = COLOR.text; g.fillText(String(m), right + 6, Y(m)); }
+    path(lines[name], name === "rsi" ? "#e8dfae" : "#5cc8ff", Y); const q = lines[name][end - 1]; g.fillStyle = COLOR.bright; g.fillText((name === "rsi" ? "RSI 14: " : "CMO 9: ") + num(q, 1), 6, t + 12);
+  });
+  g.fillStyle = "#1c4a47"; g.fillRect(right, 0, 1, H - 20); g.fillRect(0, H - 21, W, 1);
+  // The words above: of the candle under the pointer, or of the last one.
+  const over = Chart.at && Chart.at.x < right && Chart.at.y < H - 21 ? Math.min(ks.length - 1, Math.floor(Chart.at.x / w)) : null, k = ks[over ?? ks.length - 1], j = start + (over ?? ks.length - 1), c = clockOf(k[0], off), chg = (k[4] / k[1] - 1) * 100;
+  let at = 6; const say = (text, color) => { g.fillStyle = color; if (at + g.measureText(text).width > right) return; g.fillText(text, at, 10); at += g.measureText(text).width + 10; }; g.fillStyle = "#061014cc"; g.fillRect(0, 0, right, 20);
+  say(`${c.d} ${MONTH[c.m]}${Chart.tf < 1440 ? " " + c.hm : " " + c.y}`, COLOR.bright); say(`${chg >= 0 ? "+" : ""}${num(chg)}%`, chg >= 0 ? COLOR.rise : COLOR.fall); for (const [name, q] of [["откр", k[1]], ["макс", k[2]], ["мин", k[3]], ["закр", k[4]]]) say(name + " " + price(q), COLOR.text); if (Chart.parts.vol) say("объём " + money(k[5] * k[4]), COLOR.text); const mineCells = shown?.get(k[0]); if (mineCells) { const [b, q] = mineCells[2].reduce((x, r) => [x[0] + r[1], x[1] + r[2]], [0, 0]); say("куплено " + money(b), COLOR.up); say("продано " + money(q), COLOR.down); } if (Chart.parts.ma) { if (ma[j]) say("ср50 " + price(ma[j]), COLOR.ma); if (slow[j]) say("ср200 " + price(slow[j]), COLOR.slow); }
+  if (over !== null) {
+    g.strokeStyle = "#7d8a70"; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(X(over), 20); g.lineTo(X(over), H - 21); g.moveTo(0, Chart.at.y); g.lineTo(right, Chart.at.y); g.stroke(); g.setLineDash([]);
+    if (Chart.at.y < bottom) { g.fillStyle = COLOR.bright; g.fillRect(right, Chart.at.y - 9, 74, 18); g.fillStyle = COLOR.back; g.fillText(fix(value(Chart.at.y)), right + 6, Chart.at.y); }
+    const t = `${c.d} ${MONTH[c.m]}${Chart.tf < 1440 ? " " + c.hm : ""}`, wide = g.measureText(t).width + 12, x = Math.max(0, Math.min(right - wide, X(over) - wide / 2)); g.fillStyle = COLOR.bright; g.fillRect(x, H - 20, wide, 19); g.fillStyle = COLOR.back; g.fillText(t, x + 6, H - 10);
+  }
+  if (!$("side").hidden) paintFlow();
+  drawTrack(d.track, s); drawDollars(d.dollars, s, ks[0][0], ks.at(-1)[0]);
+}
+
+/* The clusters: at each price of a candle, how much was bought (green) and sold (red) there. The longest row of the candle
+   is framed. A candle that was not recorded whole says so: its rows are only a part of the truth. */
+const brief = (x) => x >= 1e6 ? num(x / 1e6, 1) + "м" : x >= 1e3 ? num(x / 1e3, x < 1e4 ? 1 : 0) + "т" : num(x, 0);
+function paintCells(g, { ks, y, w, thin, shown, step, bottom }) {
+  const most = Math.max(1, ...ks.flatMap((k) => (shown.get(k[0])?.[2] || []).map((r) => r[1] + r[2]))), room = w - thin - 5; g.save(); g.font = "700 10px Consolas,monospace";
+  ks.forEach((k, i) => {
+    const c = shown.get(k[0]); if (!c) return; const x = i * w + thin + 3, top = c[2].reduce((a, r) => r[1] + r[2] > a[1] + a[2] ? r : a, [0, 0, 0]);
+    for (const r of c[2]) {
+      const [q, b, s] = r, at = y((q + 1) * step), high = Math.max(1, y(q * step) - at - 1), wide = Math.max(1, (b + s) / most * room), green = wide * b / (b + s || 1);
+      g.fillStyle = "#1f9e52"; g.fillRect(x, at, green, high); g.fillStyle = "#b8442c"; g.fillRect(x + green, at, wide - green, high);
+      if (r === top) { g.strokeStyle = COLOR.bright; g.strokeRect(x - 0.5, at - 0.5, room + 1, high + 1); }
+      if (high >= 10) { const text = brief(b + s); if (g.measureText(text).width + 4 <= room) { g.fillStyle = "#f2f7ea"; g.fillText(text, x + 2, at + high / 2 + 0.5); } }
+    }
+    if (c[1] < 0.95) { const text = Math.max(1, Math.round(c[1] * 100)) + "%", size = g.measureText(text).width; if (size <= w) { g.fillStyle = "#061014dd"; g.fillRect(i * w + (w - size) / 2 - 2, bottom - 22, size + 4, 13); g.fillStyle = COLOR.ma; g.fillText(text, i * w + (w - size) / 2, bottom - 15); } }
+  });
+  // All the clusters in sight put together: the levels as they grow. The three strongest are named by their sum.
+  const sum = new Map(); for (const k of ks) for (const [q, b, s] of shown.get(k[0])?.[2] || []) { const r = sum.get(q) || [0, 0]; r[0] += b; r[1] += s; sum.set(q, r); }
+  if (sum.size > 2) {
+    const right = ks.length * w, rows = [...sum].map(([q, [b, s]]) => ({ q, b, s, all: b + s })), top = Math.max(...rows.map((r) => r.all)), long = Math.min(130, right * 0.22), strong = []; for (const r of [...rows].sort((a, b) => b.all - a.all)) if (strong.length < 3 && strong.every((x) => Math.abs(y(x.q * step) - y(r.q * step)) > 16)) strong.push(r);
+    for (const r of rows) { const at = y((r.q + 1) * step), high = Math.max(1, y(r.q * step) - at - 1), wide = r.all / top * long, green = wide * r.b / (r.all || 1); g.globalAlpha = strong.includes(r) ? 0.75 : 0.3; g.fillStyle = "#1f9e52"; g.fillRect(right - wide, at, green, high); g.fillStyle = "#b8442c"; g.fillRect(right - wide + green, at, wide - green, high); }
+    g.globalAlpha = 1; for (const r of strong) { const at = y((r.q + 0.5) * step), text = "уровень " + brief(r.all) + "$", size = g.measureText(text).width; g.fillStyle = "#061014dd"; g.fillRect(right - size - 8, at - 7, size + 6, 14); g.fillStyle = COLOR.bright; g.fillText(text, right - size - 5, at + 0.5); }
+  }
+  g.restore();
+}
+
+/* The straight ways of POLIS against ATLAS, from one turn to the next: where the money was flowing, how far, how long. The
+   last one is still going. */
+function paintRuns(g, { d, ks, y, w, bottom }) {
+  const X = (t) => (t - ks[0][0]) / (Chart.tf * 6e4) * w, end = ks.length * w; for (const r of d.runs) {
+    const a = X(r.a + 864e5), b = X(r.b + 864e5); if (b < 0 || a > end) continue; const color = r.way > 0 ? "#3dff7c" : "#ff8a5c", p = y(r.p), q = y(r.q);
+    g.strokeStyle = color; g.globalAlpha = 0.55; g.lineWidth = 5; if (!r.over) g.setLineDash([12, 7]); g.beginPath(); g.moveTo(a, p); g.lineTo(b, q); g.stroke(); g.setLineDash([]); g.globalAlpha = 1; g.lineWidth = 1;
+    const text = (r.way > 0 ? "ATLAS → POLIS +" : "POLIS → ATLAS −") + num(Math.abs(r.q / r.p - 1) * 100, 0) + "%, " + Math.round((r.b - r.a) / 864e5) + " дн" + (r.over ? "" : ", идёт"), wide = g.measureText(text).width + 8, x = Math.max(2, Math.min(end - wide, (Math.max(0, a) + Math.min(end, b)) / 2 - wide / 2)); if (b - a < wide * 0.55) continue;
+    const at = Math.max(34, Math.min(bottom - 30, (p + q) / 2)); g.fillStyle = "#061014dd"; g.fillRect(x, at - 8, wide, 16); g.fillStyle = color; g.fillText(text, x + 4, at);
+  }
+}
+/* Where the store was thrown in: a blue gem and what it was. */
+function paintPuts(g, { s, ks, y, w, right, bottom }) {
+  let was = -99; for (const e of s.couple?.puts || []) { if (e.t < ks[0][0] || e.t > ks.at(-1)[0] + Chart.tf * 6e4) continue; const x = Math.max(8, Math.min(right - 8, (e.t - ks[0][0]) / (Chart.tf * 6e4) * w)), at = Math.max(64, Math.min(bottom - 40, y(e.price))); g.fillStyle = "#37d3ff"; g.strokeStyle = "#000"; g.beginPath(); g.moveTo(x, at - 8); g.lineTo(x + 7, at); g.lineTo(x, at + 8); g.lineTo(x - 7, at); g.closePath(); g.fill(); g.stroke(); if (x - was < 92) continue; was = x; const text = "+ запас " + (e.side > 0 ? "ATLAS" : "POLIS"), wide = g.measureText(text).width + 6, tx = Math.max(2, Math.min(right - wide, x - wide / 2)); g.fillStyle = "#061014dd"; g.fillRect(tx, at + 11, wide, 15); g.fillStyle = "#37d3ff"; g.fillText(text, tx + 3, at + 19); }
+}
+/* A palm at the foot where it is time to go up, a storm cloud at the top where it is time to go down. For the pair these are
+   its limits: a palm - POLIS is cheap, a cloud - POLIS is dear. For the others - the beginning of a way. */
+function paintSigns(g, { d, ks, w, right, bottom }) {
+  const list = d.signs || (d.ways || []).filter((x) => x.way).map((x) => ({ t: x.t, side: x.way })), box = (c, l) => { g.fillStyle = c; for (const r of l) g.fillRect(...r); }; let before = [-99, -99];
+  for (const s of list) {
+    if (s.t < ks[0][0] || s.t > ks.at(-1)[0] + Chart.tf * 6e4) continue; const x = Math.max(16, Math.min(right - 18, (s.t - ks[0][0]) / (ks.at(-1)[0] - ks[0][0] || 1) * (ks.length - 1) * w)), n = s.side > 0 ? 0 : 1; if (x - before[n] < 36) continue; before[n] = x;
+    if (!n) { const h = bottom - 6; box("#8a3c12", [[x, h - 20, 4, 20]]); box("#1d9a4c", [[x - 10, h - 24, 24, 4], [x - 6, h - 28, 16, 4], [x - 14, h - 20, 6, 4], [x + 12, h - 20, 6, 4]]); }
+    else { box("#56687c", [[x - 15, 32, 32, 9], [x - 9, 26, 20, 8]]); box("#8296ab", [[x - 7, 26, 11, 3], [x - 13, 32, 8, 3]]); box("#ffd84a", [[x + 1, 42, 5, 5], [x - 3, 46, 8, 3], [x - 2, 49, 4, 6]]); }
+  }
+}
+/* Where the market went, as the eye reads it: a strip under the candles, green up, red down, grey neither. And the figures
+   with their names; those the bot trades are bright. */
+function paintEyes(g, { d, ks, X, y, w, right, bottom }) {
+  const at = (t) => { let lo = 0, hi = ks.length; while (lo < hi) { const m = lo + hi >> 1; if (ks[m][0] < t) lo = m + 1; else hi = m; } return lo; }, first = ks[0][0];
+  let j = 0; ks.forEach((k, i) => { while (j + 1 < d.ways.length && d.ways[j + 1].t <= k[0]) j += 1; const way = d.ways[j].way; g.fillStyle = way > 0 ? "#8a4ae0" : way < 0 ? "#d9a21b" : "#40524e"; g.fillRect(i * w, bottom - 6, Math.ceil(w), 6); });
+  const taken = []; for (const f of [...d.figures].reverse()) {
+    if (f.kind === "cross" || f.t < first || f.t > ks.at(-1)[0]) continue; const color = f.traded ? "#ffffff" : "#8fb8a8", pts = f.marks.map((m) => [X(at(m.t)), y(m.price)]), end = [X(at(f.t)), y(ks[at(f.t)][4])];
+    g.strokeStyle = color; g.lineWidth = f.traded ? 2 : 1; g.beginPath(); pts.forEach(([x, q], i) => i && f.kind !== "break" ? g.lineTo(x, q) : g.moveTo(x, q)); if (f.kind === "break") g.lineTo(...pts.at(-1)); g.lineTo(...end); g.stroke(); g.lineWidth = 1; for (const [x, q] of pts) { g.fillStyle = color; g.fillRect(x - 2, q - 2, 5, 5); }
+    const text = (f.side > 0 ? "▲ " : "▼ ") + f.name, wide = g.measureText(text).width + 8, x = Math.max(2, Math.min(right - wide - 2, end[0] - wide / 2)), q = f.side > 0 ? Math.min(bottom - 18, Math.max(...pts.map((p) => p[1])) + 16) : Math.max(30, Math.min(...pts.map((p) => p[1])) - 16);
+    if (taken.some((b) => Math.abs(b[1] - q) < 16 && x < b[0] + b[2] && b[0] < x + wide)) continue; taken.push([x, q, wide]); g.fillStyle = "#061014dd"; g.fillRect(x, q - 8, wide, 16); g.fillStyle = f.side > 0 ? COLOR.up : COLOR.down; g.fillText(text, x + 4, q);
+  }
+}
+
+/* What has happened to the big orders since the last look: a new one stood up, one was eaten by trades, one was taken away.
+   Big is five times the usual row; it stays big until it is under two and a half, so the edge does not blink. A price that
+   has only come into sight is not news, nor is one that has stood less than two seconds: on BTC those come every second.
+   Where most rows are nearly empty, the usual one says little: a big order is also three times the mean of the rows. rows: {k, ask, q}; best: the nearest rows {a, b}; trades: [time, , , up] with k and v. */
+const NEWS = { fresh: "новая", eaten: "съели", gone: "сняли" }, NEWS_MS = 4000, STOOD_MS = 2000;
+function watchWalls(old, { key, rows, best, usual, trades, now }) {
+  const start = !old || old.key !== key || now - old.now > 5000, w = start ? { key, seen: new Map(), news: new Map(), t: 0 } : old, id = (k, ask) => (ask ? "a" : "b") + k, here = new Map(), mean = rows.reduce((x, r) => x + r.q, 0) / (rows.length || 1);
+  if (!start) for (const x of trades) if (x.t > w.t) { const o = w.seen.get(id(x.k, x.up)); if (o?.wall) o.hit += x.v; }
+  for (const x of trades) w.t = Math.max(w.t, x.t);
+  const end = (o, left) => o.told && w.news.set(o.k, { kind: o.hit >= (o.peak - left) / 2 ? "eaten" : "gone", at: now, ask: o.ask });
+  for (const { k, ask, q } of rows) {
+    const o = w.seen.get(id(k, ask)), wall = q > Math.max(usual * 5, mean * 3) * (o?.wall ? 0.5 : 1), n = wall && o?.wall ? { ...o, peak: Math.max(o.peak, q) } : { k, ask, wall, peak: q, hit: 0, since: now, quiet: !o, told: false };
+    if (wall && !n.told && now - n.since >= STOOD_MS) { n.told = true; if (!n.quiet) w.news.set(k, { kind: "fresh", at: now, ask }); } else if (o?.wall && !wall && q < o.peak / 2) end(o, q);
+    here.set(id(k, ask), n);
+  }
+  // The price has gone through a big order: its row is not on that side any more.
+  for (const [i, o] of w.seen) if (o.wall && !here.has(i) && (o.ask ? o.k < best.a : o.k > best.b)) end(o, 0);
+  for (const [k, x] of w.news) if (now - x.at > NEWS_MS) w.news.delete(k);
+  return Object.assign(w, { seen: here, now });
+}
+
+/* The order book as a ladder of prices. Left of a price: what was bought and sold there by the last trades (the cluster);
+   right: what stands there. Below, the tape: the newest trade on top. */
+function paintFlow() {
+  const { g, W, H } = sized($("ladder")), f = Chart.flow, s = Chart.state;
+  if (!f || !f.b.length || !f.a.length || f.symbol !== s.config.symbol) { g.fillStyle = COLOR.up; g.fillText("ЖДУ СТАКАН…", 12, 20); return; }
+  const tick = f.tick || f.a[1]?.[0] - f.a[0][0] || f.a[0][0] * 1e-4, step = tick * Chart.step, row = 15, mid = (f.b[0][0] + f.a[0][0]) / 2, half = Math.max(5, Math.floor((H * 0.62 - 44) / 2 / row)), n = places(tick);
+  // Buyers are put down to the step under them, sellers up to the one above: the gap between them stays seen.
+  const sum = (list, how) => { const m = new Map(); for (const [p, q] of list) { const k = how(p / step + (how === Math.floor ? 1e-6 : -1e-6)); m.set(k, (m.get(k) || 0) + p * q); } return m; };
+  const B = sum(f.b, Math.floor), A = sum(f.a, Math.ceil), bought = new Map(), sold = new Map();
+  for (const [, p, q, up] of f.trades) { const m = up ? bought : sold, k = up ? Math.ceil(p / step - 1e-6) : Math.floor(p / step + 1e-6); m.set(k, (m.get(k) || 0) + p * q); }
+  const topA = Math.ceil(f.a[0][0] / step - 1e-6), topB = Math.floor(f.b[0][0] / step + 1e-6), rows = [...Array.from({ length: half }, (_, i) => [topA + half - 1 - i, 1]), null, ...Array.from({ length: half }, (_, i) => [topB - i, 0])];
+  const stands = rows.filter(Boolean).map(([k, a]) => (a ? A : B).get(k) || 0), big = Math.max(...stands, 1), usual = [...stands].filter(Boolean).sort((a, b) => a - b)[Math.floor(stands.filter(Boolean).length / 2)] || 1, most = Math.max(1, ...rows.filter(Boolean).map(([k]) => (bought.get(k) || 0) + (sold.get(k) || 0)));
+  const x1 = Math.round(W * 0.27), x2 = x1 + Math.max(58, g.measureText((mid).toFixed(n)).width + 12), short = (x) => x >= 1e6 ? num(x / 1e6, 1) + "м" : x >= 1e3 ? num(x / 1e3, x < 1e4 ? 1 : 0) + "т" : num(x, 0);
+  g.fillStyle = COLOR.text; g.font = "700 11px Consolas,monospace"; g.fillText("сделки", 4, 9); g.fillText("цена", x1 + 6, 9); g.fillText("стоит, $", x2 + 4, 9);
+  Chart.rows = []; const now = Date.now();
+  Chart.big = watchWalls(Chart.big, { key: f.symbol + step, now, usual, best: { a: topA, b: topB }, rows: rows.filter(Boolean).map(([k, a]) => ({ k, ask: !!a, q: (a ? A : B).get(k) || 0 })), trades: f.trades.map(([t, p, q, up]) => ({ t, v: p * q, up: !!up, k: up ? Math.ceil(p / step - 1e-6) : Math.floor(p / step + 1e-6) })) });
+  rows.forEach((r, i) => {
+    const y = 20 + i * row, m = y + row / 2;
+    if (!r) { g.fillStyle = "#1c4a47"; g.fillRect(0, y, W, row); g.fillStyle = COLOR.bright; g.fillText("разница " + num((f.a[0][0] / f.b[0][0] - 1) * 100, 3) + "%", 6, m); return; }
+    const [k, ask] = r, q = (ask ? A : B).get(k) || 0, wall = q > usual * 5, u = bought.get(k) || 0, d = sold.get(k) || 0, wide = (u + d) / most * (x1 - 4);
+    if (u + d) { g.fillStyle = "#1f9e52"; g.fillRect(x1 - 2 - wide, y + 1, wide * u / (u + d), row - 2); g.fillStyle = "#b8442c"; g.fillRect(x1 - 2 - wide + wide * u / (u + d), y + 1, wide * d / (u + d), row - 2); if (x1 > 60) { g.fillStyle = "#dfe8d3"; g.fillText(short(u + d), 3, m); } }
+    g.fillStyle = ask ? wall ? "#d8401f" : "#6a2618" : wall ? "#1fbf5c" : "#145a32"; g.fillRect(x2, y + 1, Math.sqrt(q / big) * (W - x2 - 2), row - 2);
+    g.fillStyle = ask ? "#ff9a80" : "#8dffb4"; g.fillText((k * step).toFixed(n), x1 + 6, m); if (q) { g.fillStyle = wall ? "#fff" : "#c8d8c8"; g.fillText(short(q), x2 + 4, m); }
+    const over = Chart.share && Chart.hover && Chart.hover >= y && Chart.hover < y + row; if (over) { g.strokeStyle = COLOR.bright; g.strokeRect(0.5, y + 0.5, W - 1, row - 1); }
+    const mine = s.orders.filter((o) => o.price && (ask ? Math.ceil(o.price / step - 1e-6) : Math.floor(o.price / step + 1e-6)) === k); Chart.rows.push({ y, row, ask, price: Number((k * step).toFixed(n)), hand: mine.filter((o) => o.hand) }); if (mine.length) { g.textAlign = "right"; g.fillStyle = COLOR.ma; g.fillText("◄ " + mine.map((o) => ({ TP: "цель", SL: "стоп" }[o.role] || o.role)).join(" "), W - 3, m); g.textAlign = "left"; }
+    // The news of a big order: a frame that fades, and a word. It does not blink.
+    const news = Chart.big.news.get(k); if (news) { const color = news.kind === "fresh" ? COLOR.bright : news.kind === "eaten" ? "#ffffff" : COLOR.text; g.globalAlpha = Math.max(0.25, 1 - (now - news.at) / NEWS_MS); g.strokeStyle = color; g.lineWidth = 2; g.strokeRect(x2 + 1, y + 1, W - x2 - 2, row - 2); g.lineWidth = 1; if (!mine.length) { const text = NEWS[news.kind], wide = g.measureText(text).width + 6; g.fillStyle = COLOR.back; g.fillRect(W - wide - 3, y + 2, wide, row - 4); g.fillStyle = color; g.fillText(text, W - wide, m); } g.globalAlpha = 1; }
+  });
+  let y = 20 + rows.length * row + 8; g.fillStyle = COLOR.text; g.fillText("ЛЕНТА", 4, y); let up = 0, down = 0; for (const [, p, q, b] of f.trades) if (b) up += p * q; else down += p * q;
+  g.fillStyle = "#b8442c"; g.fillRect(52, y - 4, W - 58, 8); g.fillStyle = "#1f9e52"; g.fillRect(52, y - 4, (W - 58) * up / (up + down || 1), 8); y += 15;
+  // One big order comes as many small trades: the same moment, side and price are put together.
+  const tape = []; for (const [t, p, q, b] of [...f.trades].sort((a, c) => c[0] - a[0])) { const l = tape.at(-1); if (l && l.t === t && l.b === b && l.p === p) l.v += p * q; else tape.push({ t, p, b, v: p * q }); }
+  const heavy = [...tape].sort((a, b) => b.v - a.v)[Math.floor(tape.length * 0.05)]?.v || Infinity;
+  for (const x of tape) { if (y > H - 6) break; if (x.v >= heavy) { g.fillStyle = x.b ? "#0e3b22" : "#3f160d"; g.fillRect(0, y - 7, W, 14); } g.fillStyle = COLOR.text; g.fillText(new Date(x.t).toLocaleTimeString("ru-RU"), 4, y); g.fillStyle = x.b ? COLOR.up : COLOR.down; g.fillText(x.p.toFixed(n), 68, y); g.textAlign = "right"; g.fillText(short(x.v) + " $", W - 4, y); g.textAlign = "left"; y += 14; }
+}
+
+/* An order by hand: the sum is chosen first, then a price in the book is pressed. Without a sum a press does nothing. */
+function drawHand(s) {
+  const h = s.hand; $("hand").hidden = !h; if (!h) { Chart.share = null; return; } if (h.total < h.min) Chart.share = null;
+  each("[data-share]", (b) => { const x = Number(b.dataset.share), on = Chart.share === x; b.textContent = x === 1 ? "ВСЁ" : num(Math.max(h.min, h.total * x), 0) + "$"; b.disabled = h.total < h.min; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+  $("ladder").style.cursor = Chart.share ? "pointer" : ""; const left = s.orders.filter((o) => o.hand).length;
+  $("handText").textContent = h.total < h.min ? `На монету отдано ${num(h.total)} USDT, а наименьший ордер ${num(h.min, 0)}.` : Chart.share ? "Щёлкни цену: ниже рынка покупка, выше продажа. По своему ордеру: снять." : left ? "Чтобы снять ручной ордер, щёлкни по нему в стакане." : `Ордер рукой: выбери сумму. Свободно ${num(h.free)} USDT.`;
+}
+async function pressLadder(e) {
+  const el = $("ladder"), at = e.clientY - el.getBoundingClientRect().top - el.clientTop, r = Chart.rows?.find((x) => at >= x.y && at < x.y + x.row), h = last?.hand; if (!r || !h || Chart.flow?.symbol !== last.config.symbol) return;
+  if (r.hand.length) { for (const o of r.hand) await act({ do: "unhand", id: o.id }); return; }
+  if (Chart.share) await act({ do: "hand", side: r.ask ? "Sell" : "Buy", price: r.price, share: Chart.share });
+}
+
+const again = () => { if (Chart.state && last && !last.closed && Chart.state.place === place) paintChart(last); };
+// p: what stays in its place, 0 the left edge, 1 the right one.
+function zoom(k, p = 1) { const old = Chart.count; Chart.count = Math.max(6, Math.min(Chart.data?.candles.length || 300, old * k)); Chart.off = Math.max(0, Chart.off + (old - Chart.count) * (1 - p)); again(); }
+const slide = (way) => { Chart.off = Math.max(0, Chart.off + way * Chart.count / 8); again(); };
+const remember = () => { try { localStorage.setItem("trobot-chart", JSON.stringify({ tf: Chart.tf, step: Chart.step, parts: Chart.parts })); } catch { /* no memory, no matter */ } };
+async function fetchChart() {
+  if (Chart.busy || !last || last.closed || document.hidden) return; Chart.busy = true; const from = place;
+  if (from === "offline" && Chart.tf < 15) Chart.tf = 15;
+  try { const r = await fetch(`/api/chart-${from}?tf=${Chart.tf}`), j = await r.json(); if (from === place) { Chart.error = r.ok ? "" : j.error; if (r.ok) { const old = Chart.data, more = Chart.off && old && old.tf === j.tf && old.symbol === j.symbol ? j.candles.filter((k) => k[0] > old.candles.at(-1)[0]).length : 0; Chart.off += more; Chart.data = { ...j, place: from }; } again(); } } catch { /* the page says it itself */ } finally { Chart.busy = false; }
+}
+async function fetchFlow() { if (!last || last.closed || place === "offline" || !Chart.parts.flow || document.hidden) return; const from = place; try { const r = await fetch("/api/flow-" + from); if (r.ok && from === place) { Chart.flow = await r.json(); if (!$("side").hidden && last.config.symbol === Chart.flow.symbol) paintFlow(); } } catch { /* the next one */ } }
+async function fetchCells() {
+  const q = Chart.want; if (!q || !last || last.closed || document.hidden) return; const from = place, tf = Chart.tf;
+  try { const r = await fetch(`/api/cells-${from}?tf=${tf}&from=${q.from}&to=${q.to}&step=${q.step}`), j = await r.json(); if (from !== place || tf !== Chart.tf) return; Chart.cellsError = r.ok ? "" : r.status === 404 ? "КЛАСТЕРЫ: перезапусти TroBot.cmd" : j.error; if (r.ok) Chart.cells = { ...j, place: from }; again(); } catch { /* the next one */ }
+}
+addEventListener("DOMContentLoaded", () => {
+  each("[data-tf]", (b) => { b.onclick = () => { Chart.tf = Number(b.dataset.tf); Chart.off = 0; remember(); again(); fetchChart(); }; });
+  each("[data-part]", (b) => { b.onclick = () => { const p = b.dataset.part, on = Chart.parts[p] = !Chart.parts[p]; remember(); if (p === "cells" && on) { Chart.count = Math.min(Chart.count, Math.max(6, Math.floor(($("crt").clientWidth - 108) / 62))); Chart.off = 0; } again(); if (p === "cells" && on) fetchCells(); }; });
+  each("[data-step]", (b) => { b.onclick = () => { Chart.step = Number(b.dataset.step); remember(); again(); }; });
+  each("[data-share]", (b) => { b.onclick = () => { const x = Number(b.dataset.share); Chart.share = Chart.share === x ? null : x; again(); }; });
+  $("ladder").addEventListener("click", pressLadder); $("ladder").addEventListener("pointermove", (e) => { if (e.pointerType !== "mouse") return; Chart.hover = e.clientY - $("ladder").getBoundingClientRect().top - $("ladder").clientTop; if (Chart.share) paintFlow(); }); $("ladder").addEventListener("pointerleave", () => { Chart.hover = null; });
+  const el = $("crt"); let drag = null; const spot = (e) => { const r = el.getBoundingClientRect(); return { x: e.clientX - r.left - el.clientLeft, y: e.clientY - r.top - el.clientTop }; };
+  el.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, off: Chart.off }; el.setPointerCapture(e.pointerId); });
+  el.addEventListener("pointermove", (e) => { Chart.at = spot(e); if (drag) Chart.off = Math.max(0, drag.off + (e.clientX - drag.x) / ((el.clientWidth - 108) / Chart.count)); again(); });
+  for (const n of ["pointerup", "pointercancel"]) el.addEventListener(n, () => { drag = null; }); el.addEventListener("pointerleave", () => { Chart.at = null; again(); });
+  el.addEventListener("wheel", (e) => { e.preventDefault(); zoom(e.deltaY > 0 ? 1.15 : 1 / 1.15, Math.min(1, spot(e).x / Math.max(1, el.clientWidth - 108))); }, { passive: false });
+  each("[data-zoom]", (b) => { b.onclick = () => zoom(b.dataset.zoom === "in" ? 1 / 1.3 : 1.3); });
+  // The same without a wheel: plus and minus make it bigger and smaller, the arrows go through the time.
+  addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.("input,select,textarea,dialog") || !Chart.data) return;
+    const go = e.key === "+" || ["Equal", "NumpadAdd"].includes(e.code) ? () => zoom(1 / 1.15) : e.key === "-" || ["Minus", "NumpadSubtract"].includes(e.code) ? () => zoom(1.15) : e.key === "ArrowLeft" ? () => slide(1) : e.key === "ArrowRight" ? () => slide(-1) : null;
+    if (go) { e.preventDefault(); go(); }
+  });
+  el.addEventListener("dblclick", () => { Chart.count = 120; Chart.off = 0; again(); });
+  (async function loop() { await fetchChart(); setTimeout(loop, place === "offline" ? last?.config.running ? 400 : 1500 : 2000); })();
+  (async function loop() { await fetchCells(); setTimeout(loop, Chart.cells?.left ? 500 : 2000); })();
+  (async function loop() { await fetchFlow(); setTimeout(loop, Chart.flow?.wire ? 250 : 700); })();
+});
