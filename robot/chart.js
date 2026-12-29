@@ -46,10 +46,10 @@ function paintChart(s) {
   const end = all.length - Math.round(Chart.off), start = Math.max(0, end - Math.round(Chart.count)), ks = all.slice(start, end), closes = all.map((k) => k[4]);
   const right = W - 74, low = ["rsi", "cmo"].filter((p) => Chart.parts[p]), band = Math.min(96, Math.round(H * 0.17)), bottom = H - 22 - low.length * band, o = Chart.parts.marks && d.out || null, ahead = o && !Chart.off && !(o.waits && !o.held) ? (right < 420 ? 76 : Math.max(104, Math.min(210, right * 0.2))) : 34, w = (right - ahead) / ks.length, X = (i) => i * w + w / 2;
   // The price scale is made by the candles; the bot's own lines may widen it a little, never squeeze them.
-  let top = Math.max(...ks.map((k) => k[2])), base = Math.min(...ks.map((k) => k[3])); const tall = top - base || top * 0.001;
+  let top = Math.max(...ks.map((k) => k[2])), base = Math.min(...ks.map((k) => k[3])); const tall = top - base || top * 0.001; const high = top, deep = base;
   for (const p of [s.position?.avg, ...s.orders.map((o) => o.price)]) if (p && p < top + tall * 0.35 && p > base - tall * 0.35) { top = Math.max(top, p); base = Math.min(base, p); }
   // But the candles keep the greater part of the height; what lies farther is told by its number at the edge.
-  if (o && ahead > 34) for (const p of [o.goal, o.trail ?? o.stop, ...(o.adds || [])]) if (p && p < top + tall * 0.7 && p > base - tall * 0.7) { top = Math.max(top, p); base = Math.min(base, p); }
+  if (o && ahead > 34) for (const p of [...(d.marks || []).filter((l) => l.n > 0 && l.n < 4).sort((x, q) => x.n - q.n).map((l) => l.price), o.goal, o.trail ?? o.stop, ...(o.adds || [])]) if (p && p < high + tall * 0.75 && p > deep - tall * 0.75) { top = Math.max(top, p); base = Math.min(base, p); }
   const span = top - base || top * 0.001, room = bottom - 46, y = (p) => 26 + (top - p) / span * room, value = (py) => top - (py - 26) / room * span;
   // Prices.
   const step = niceStep(span, room / 46), n = places(step), fix = (p) => p.toFixed(Math.max(n, 0)), now = s.price ?? closes.at(-1), nowY = Math.max(10, Math.min(bottom - 8, y(now)));
