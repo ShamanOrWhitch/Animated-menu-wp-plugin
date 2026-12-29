@@ -74,7 +74,7 @@ header .plate:first-child{gap:5px}header .plate:first-child .key{flex:1 1 auto;p
 #ruleBox{background:#c4b98a;color:#1b2a22;border:4px solid;border-color:#f3e6a6 #7f7752 #7f7752 #f3e6a6;padding:10px 14px 12px;margin:12px 0 0}#ruleBox[hidden]{display:none}
 #ruleTop{display:flex;gap:8px 18px;align-items:center;flex-wrap:wrap}#ruleTop .check{align-items:center;margin:0}#ruleSay{flex:1 1 300px;margin:0;font-size:13px;line-height:1.4}#ruleDo{display:flex;gap:8px}#ruleDo .key{padding:8px 16px;min-height:40px}#ruleApply.on{background:#7b4fe0;color:#fff}
 #ruleForm{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:6px 28px;margin-top:8px}#ruleForm .col{display:grid;gap:7px;align-content:start;min-width:0}#ruleForm h3{margin:0;font-size:13px;color:#4c4a30;text-transform:uppercase}#ruleForm .wide{margin:0;font-size:14px;line-height:1.35}#ruleForm input[type=range]{display:block;width:100%;min-height:30px;margin:0;padding:0}
-.ruled.off #screens,.ruled #screens{height:clamp(360px,calc(100vh - 390px),760px)}
+.ruled.off #screens,.ruled #screens{height:clamp(480px,calc(100vh - 250px),860px)}
 .bench{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:4px 34px;align-items:start}.bench h2:first-child{margin-top:0}.sol .bench,.closed .bench{display:none}
 @media(max-width:1000px){.ruled.off #screens,.ruled #screens{height:auto}.ruled #crt{height:52vh;min-height:300px}}
 #ruleBox [hidden]{display:none!important}
