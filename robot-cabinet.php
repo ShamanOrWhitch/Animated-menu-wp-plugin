@@ -7,16 +7,16 @@
 defined('ABSPATH') || exit;
 
 final class WYA_Robot_Cabinet {
-    const DB = '1', COOKIE = 'trobot_cabinet', DAYS = 60, MOST = 3000000, PEOPLE = 20000;
+    const DB = '2', COOKIE = 'trobot_cabinet', DAYS = 60, MOST = 3000000, LIVE = 900000, PEOPLE = 20000;
 
     public static function start(): void {
         add_action('rest_api_init', [self::class, 'routes']);
     }
-    private static function people(): string { global $wpdb; return $wpdb->prefix . 'wya_robot_people'; }
+    public static function people(): string { global $wpdb; return $wpdb->prefix . 'wya_robot_people'; }
     private static function doors(): string { global $wpdb; return $wpdb->prefix . 'wya_robot_doors'; }
 
     /** Таблицы делаются сами при первом обращении к кабинету. */
-    private static function tables(): void {
+    public static function tables(): void {
         if (get_option('wya_robot_db') === self::DB) return;
         global $wpdb; $c = $wpdb->get_charset_collate();
         require_once ABSPATH . 'wp-admin/includes/upgrade.php';
@@ -28,8 +28,13 @@ final class WYA_Robot_Cabinet {
   rev bigint(20) unsigned NOT NULL DEFAULT 0,
   made bigint(20) unsigned NOT NULL DEFAULT 0,
   seen bigint(20) unsigned NOT NULL DEFAULT 0,
+  live longtext NOT NULL,
+  live_rev bigint(20) unsigned NOT NULL DEFAULT 0,
+  work tinyint(1) unsigned NOT NULL DEFAULT 0,
+  stepped bigint(20) unsigned NOT NULL DEFAULT 0,
   PRIMARY KEY  (id),
-  UNIQUE KEY login (login)
+  UNIQUE KEY login (login),
+  KEY work (work,stepped)
 ) $c;");
         dbDelta('CREATE TABLE ' . self::doors() . " (
   door char(64) NOT NULL,
@@ -45,6 +50,10 @@ final class WYA_Robot_Cabinet {
         foreach (['join', 'login', 'logout', 'password', 'forget'] as $do) {
             register_rest_route('trobot/v1', '/' . $do, ['methods' => 'POST', 'callback' => [self::class, $do], 'permission_callback' => [self::class, 'ours']]);
         }
+        register_rest_route('trobot/v1', '/live', [
+            ['methods' => 'GET', 'callback' => [self::class, 'live'], 'permission_callback' => [self::class, 'ours']],
+            ['methods' => 'POST', 'callback' => [self::class, 'drive'], 'permission_callback' => [self::class, 'ours']],
+        ]);
         register_rest_route('trobot/v1', '/game', [
             ['methods' => 'GET', 'callback' => [self::class, 'game'], 'permission_callback' => [self::class, 'ours']],
             ['methods' => 'POST', 'callback' => [self::class, 'save'], 'permission_callback' => [self::class, 'ours']],
@@ -90,7 +99,21 @@ final class WYA_Robot_Cabinet {
         global $wpdb; $k = self::key(); if ($k === '') return null;
         return $wpdb->get_row($wpdb->prepare('SELECT p.* FROM ' . self::doors() . ' d JOIN ' . self::people() . ' p ON p.id = d.person WHERE d.door = %s AND d.until > %d', $k, time()));
     }
-    private static function card($p): array { return ['login' => $p->login, 'rev' => (int) $p->rev, 'game' => $p->game === '' ? null : $p->game]; }
+    private static function card($p): array { return ['login' => $p->login, 'rev' => (int) $p->rev, 'game' => $p->game === '' ? null : $p->game] + self::robot($p); }
+    /** Робот, который играет на сайте: его игра, её номер, работает ли и до какого часа дожил. beat: когда в последний раз приносили цены. */
+    private static function robot($p): array { return ['live' => $p->live === '' ? null : $p->live, 'liveRev' => (int) $p->live_rev, 'work' => (int) $p->work === 1, 'stepped' => (int) $p->stepped, 'beat' => (int) get_option('wya_robot_beat')]; }
+    /** null - не игра. */
+    private static function lively($s): ?array { if (!is_string($s) || strlen($s) > self::LIVE) return null; $x = json_decode($s, true, 40); return is_array($x) && is_array($x['config'] ?? null) && is_array($x['coins'] ?? null) ? $x : null; }
+    public static function live(WP_REST_Request $r): WP_REST_Response {
+        $p = self::who(); if (!$p) return self::say(['login' => null]); $x = self::robot($p); if ((int) $r['rev'] === (int) $p->live_rev) unset($x['live']); return self::say(['login' => $p->login] + $x);
+    }
+    /** Человек что-то нажал: его игра ложится поверх той, которую он видел. Если робот за это время сходил, пульт сначала возьмёт свежую. */
+    public static function drive(WP_REST_Request $r): WP_REST_Response {
+        global $wpdb; $p = self::who(); if (!$p) return self::no('Войди в кабинет заново', 401); $x = self::lively($r['live']); if (!$x) return self::no('Игра не читается или слишком большая');
+        if (self::often('live' . $p->id, 200, 300)) return self::no('Слишком часто', 429);
+        $n = $wpdb->query($wpdb->prepare('UPDATE ' . self::people() . ' SET live = %s, live_rev = live_rev + 1, work = %d, stepped = 0, seen = %d WHERE id = %d AND live_rev = %d', $r['live'], ($x['config']['running'] ?? false) === true ? 1 : 0, time(), $p->id, (int) $r['rev']));
+        return $n ? self::say(['liveRev' => (int) $r['rev'] + 1]) : self::say(['error' => 'Робот на сайте ушёл вперёд'] + self::robot($p), 409);
+    }
 
     public static function join(WP_REST_Request $r): WP_REST_Response {
         global $wpdb; $login = self::login_of($r['login']); $pass = self::pass_of($r['pass']);
@@ -98,11 +121,11 @@ final class WYA_Robot_Cabinet {
         if ($bad = self::bad_pass($pass, $login)) return self::no($bad);
         if (self::often('join' . self::where(), 6, HOUR_IN_SECONDS)) return self::no('Слишком много новых кабинетов подряд. Подожди час', 429);
         if ((int) $wpdb->get_var('SELECT COUNT(*) FROM ' . self::people()) >= self::PEOPLE) return self::no('Мест больше нет', 503);
-        $game = self::pack($r['game']); if ($game === null) return self::no('Игра не читается или слишком большая');
+        $game = self::pack($r['game']); if ($game === null) return self::no('Игра не читается или слишком большая'); $live = (string) ($r['live'] ?? ''); $alive = $live === '' ? null : self::lively($live); if ($live !== '' && !$alive) return self::no('Игра не читается или слишком большая');
         $was = $wpdb->suppress_errors(true);
-        $ok = $wpdb->insert(self::people(), ['login' => $login, 'pass' => password_hash($pass, PASSWORD_DEFAULT), 'game' => $game, 'rev' => 1, 'made' => time(), 'seen' => time()], ['%s', '%s', '%s', '%d', '%d', '%d']);
+        $ok = $wpdb->insert(self::people(), ['login' => $login, 'pass' => password_hash($pass, PASSWORD_DEFAULT), 'game' => $game, 'rev' => 1, 'made' => time(), 'seen' => time(), 'live' => $live, 'live_rev' => 1, 'work' => ($alive['config']['running'] ?? false) === true ? 1 : 0, 'stepped' => 0], ['%s', '%s', '%s', '%d', '%d', '%d', '%s', '%d', '%d', '%d']);
         $wpdb->suppress_errors($was); if (!$ok) return self::no('Такой логин уже занят', 409);
-        self::open_door((int) $wpdb->insert_id); return self::say(['login' => $login, 'rev' => 1]);
+        self::open_door((int) $wpdb->insert_id); return self::say(['login' => $login, 'rev' => 1, 'liveRev' => 1]);
     }
     public static function login(WP_REST_Request $r): WP_REST_Response {
         global $wpdb; $login = self::login_of($r['login']); $pass = self::pass_of($r['pass']); $a = 'in' . self::where(); $b = 'who' . $login;

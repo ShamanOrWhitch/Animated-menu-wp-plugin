@@ -1,0 +1,11 @@
+<?php
+/* Проверка пропуска GitHub сама по себе, без WordPress: php test/robot-shift.php robot-shift.php. Ключ делается тут же и нигде не остаётся. */
+error_reporting(E_ALL); define('ABSPATH', '/x/'); $fail = 0; $n = 0; function ok($c, $t) { global $fail, $n; $n++; if (!$c) { $fail++; echo "НЕТ: $t\n"; } }
+function home_url($p = '') { return 'https://site.test' . $p; } eval('?>' . file_get_contents($argv[1])); $S = 'WYA_Robot_Shift';
+$b = fn($s) => rtrim(strtr(base64_encode($s), '+/', '-_'), '='); $make = fn() => openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]); $k = $make(); $evil = $make(); $d = openssl_pkey_get_details($k)['rsa'];
+$keys = [['kid' => 'a', 'kty' => 'RSA', 'n' => $b($d['n']), 'e' => $b($d['e'])]]; $now = 1800000000; $good = ['iss' => $S::ISS, 'aud' => 'https://site.test/trobot/', 'repository' => $S::REPO, 'job_workflow_ref' => $S::FLOW, 'exp' => $now + 300, 'nbf' => $now - 10];
+$sign = function ($c, $key, $h = ['alg' => 'RS256', 'kid' => 'a']) use ($b) { $m = $b(json_encode($h)) . '.' . $b(json_encode($c)); openssl_sign($m, $s, $key, OPENSSL_ALGO_SHA256); return $m . '.' . $b($s); };
+ok($S::check($sign($good, $k), $keys, $now) === '', 'настоящий пропуск: ' . $S::check($sign($good, $k), $keys, $now)); ok($S::check($sign($good, $evil), $keys, $now) !== '', 'чужая подпись'); ok($S::check('', $keys, $now) !== '' && $S::check('a.b.c', $keys, $now) !== '', 'пусто и мусор');
+foreach (['iss' => 'https://evil.test', 'aud' => 'https://evil.test/', 'repository' => 'Evil/TRoBot', 'job_workflow_ref' => 'ShamanOrWhitch/TRoBot/.github/workflows/other.yml@refs/heads/main', 'exp' => $now - 100, 'nbf' => $now + 999] as $f => $v) ok($S::check($sign([$f => $v] + $good, $k), $keys, $now) !== '', 'не то поле ' . $f);
+ok($S::check($sign($good, $k, ['alg' => 'none', 'kid' => 'a']), $keys, $now) !== '', 'без алгоритма'); ok($S::check($sign($good, $k, ['alg' => 'RS256', 'kid' => 'б']), $keys, $now) !== '', 'незнакомый ключ'); $p = explode('.', $sign($good, $k)); $p[1] = $b(json_encode(['repository' => 'Evil/x'] + $good)); ok($S::check(implode('.', $p), $keys, $now) !== '', 'подменённое письмо');
+echo $fail ? "НЕ ПРОШЛО $fail из $n\n" : "ПРОПУСК: все $n проверок прошли\n"; exit($fail ? 1 : 0);

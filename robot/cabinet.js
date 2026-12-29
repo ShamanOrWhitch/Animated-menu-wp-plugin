@@ -7,8 +7,17 @@
   const get = (k) => { try { return localStorage.getItem(P + k); } catch { return null; } }, set = (k, v) => { try { if (v === null) localStorage.removeItem(P + k); else localStorage.setItem(P + k, v); } catch { /* no room */ } };
   const me = () => { try { return JSON.parse(get("me")); } catch { return null; } }, setMe = (x) => set("me", x ? JSON.stringify(x) : null);
   // The whole game as one string: it is kept on the site letter for letter.
-  const gather = (before = "") => { const x = {}; for (const k of KEYS) { try { const v = JSON.parse(get(before + k)); if (v && typeof v === "object") x[k] = v; } catch { /* not a game */ } } return Object.keys(x).length ? JSON.stringify(x) : ""; };
+  const gather = (before = "") => { const x = {}; for (const k of KEYS) { if (k === "online" && !before && me()) continue;   // that one lives on the site
+     try { const v = JSON.parse(get(before + k)); if (v && typeof v === "object") x[k] = v; } catch { /* not a game */ } } return Object.keys(x).length ? JSON.stringify(x) : ""; };
   const lay = (game, before = "") => { let x = {}; try { x = JSON.parse(game || "{}") || {}; } catch { /* an empty desk */ } for (const k of KEYS) set(before + k, x[k] && typeof x[k] === "object" ? JSON.stringify(x[k]) : null); };
+  // The robot of the site: its number tells whether this desk shows the newest game.
+  let rev = 0, info = null, last = null; const robot = () => window.trobotLive;
+  const show = (x) => { info = { ...info, ...x }; if (x.live) { robot().adopt(JSON.parse(x.live)); } if (x.liveRev) rev = x.liveRev; site(); };
+  const watch = async (all) => { const x = await ask("live?rev=" + (all ? 0 : rev) + "&t=" + Date.now()); if (x.login) show(x); return x; };
+  async function drive(o, twice) { last = o; try { const x = await ask("live", { rev, live: robot().get() }); rev = x.liveRev; info = { ...info, live: 1, work: robot().running }; site(); } catch (e) { if (e.code === 409 && !twice) { show(e.body); robot().press(o); return drive(o, true); } if (e.code === 401) { setMe(null); draw(); } site("Не сохранилось: " + e.message); } }
+  const clock = (t) => new Date(t).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+  function site(bad) { const p = $("siteSay"); if (!p) return; p.hidden = typeof place !== "undefined" && place !== "online"; const m = me(), on = robot()?.running, late = info?.beat && Date.now() / 1000 - info.beat > 5400;
+    p.textContent = bad || (!m ? "Играет, пока открыта эта страница. Чтобы играл сам, без компьютера и света, войди в ЛИЧНЫЙ КАБИНЕТ вверху." : !on ? "Нажми СТАРТ: робот будет играть на самом сайте. Страницу и компьютер можно выключить." : "Играет на сайте сам, компьютер можно выключить. " + (info?.stepped ? "Дожил до " + clock(robot().lived) + ". " : "Первый ход сделает в ближайшие 15–30 минут. ") + (late ? "Цены не приносили с " + clock(info.beat * 1000) + ": когда принесут, доживёт пропущенное по свечам." : "Просыпается раз в 15 минут.")); }
   const fresh = () => { window.trobotStill = true; location.reload(); };
   async function ask(what, body) {
     let r; try { r = await net(API + what, { method: body ? "POST" : "GET", credentials: "same-origin", cache: "no-store", headers: { "X-Trobot": "1", ...(body ? { "Content-Type": "application/json" } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) }); } catch { throw Object.assign(Error("Нет связи с сайтом"), { code: 0 }); }
@@ -32,8 +41,8 @@
   $("guestDoor").onclick = () => { say(""); draw(); box.showModal(); }; $("cabClose").onclick = () => box.close(); $("cabShow").onchange = () => { $("cabForm").elements.pass.type = $("cabShow").checked ? "text" : "password"; };
   $("cabForm").onsubmit = (e) => { e.preventDefault(); const f = $("cabForm").elements, way = e.submitter?.value === "join" ? "join" : "login", login = f.login.value.trim(), pass = f.pass.value; run(async () => {
     // Who registers takes along what was played here; who comes in finds their own game, and the one of this browser waits aside.
-    if (way === "join") { const game = gather(), x = await ask("join", { login, pass, game }); setMe({ login: x.login, rev: x.rev }); kept = game; when = Date.now(); f.pass.value = ""; say("Готово. Игра сохранена в кабинете.", true); return; }
-    const x = await ask("login", { login, pass }).catch((e) => { throw e.code === 403 ? Error("Логин или пароль не подходит. Этот кабинет отдельный: вход от Тробота на твоём компьютере сюда не переносится. Если здесь ещё не регистрировался, нажми ЗАРЕГИСТРИРОВАТЬСЯ, логин и пароль можно взять те же.") : e; }); f.pass.value = ""; lay(gather(), "aside-"); window.trobotStill = true; lay(x.game); setMe({ login: x.login, rev: x.rev }); fresh();
+    if (way === "join") { const game = gather(), live = get("online") || robot().get(), x = await ask("join", { login, pass, game, live }); setMe({ login: x.login, rev: x.rev }); kept = game; when = Date.now(); f.pass.value = ""; robot().changed = drive; await watch(true); say("Готово. Теперь робот в ОНЛАЙН играет на самом сайте: нажми СТАРТ и можешь всё выключать.", true); return; }
+    const x = await ask("login", { login, pass }).catch((e) => { throw e.code === 403 ? Error("Логин или пароль не подходит. Этот кабинет отдельный: вход от Тробота на твоём компьютере сюда не переносится. Если здесь ещё не регистрировался, нажми ЗАРЕГИСТРИРОВАТЬСЯ, логин и пароль можно взять те же.") : e; }); f.pass.value = ""; lay(gather(), "aside-"); window.trobotStill = true; lay(x.game); set("online", x.live || null); setMe({ login: x.login, rev: x.rev }); fresh();
   }); };
   // After leaving, nobody at this computer sees the game of the one who has left.
   const away = () => { window.trobotStill = true; setMe(null); lay(gather("aside-")); lay("", "aside-"); fresh(); };
@@ -48,7 +57,8 @@
     catch (e) { if (e.code === 409) { await take(); return; } if (e.code === 401) { setMe(null); draw(); } throw e; }
   }
   // The site knows a later game than this browser: another device has played on.
-  async function take() { const x = await ask("game"), m = me(); if (!x.login) { if (m) { setMe(null); draw(); } return; } if (!m || m.login !== x.login || m.rev !== x.rev) { window.trobotStill = true; lay(x.game || gather()); setMe({ login: x.login, rev: x.rev }); fresh(); } }
+  async function take() { const x = await ask("game"), m = me(); if (!x.login) { if (m) { setMe(null); draw(); } return; } if (!m || m.login !== x.login || m.rev !== x.rev) { window.trobotStill = true; lay(x.game || gather()); if (x.live) set("online", x.live); setMe({ login: x.login, rev: x.rev }); fresh(); } }
+  { const p = document.createElement("p"); p.id = "siteSay"; p.className = "wide"; p.setAttribute("role", "status"); $("run").after(p); } addEventListener("DOMContentLoaded", async () => { site(); if (me()) { robot().changed = drive; await watch(true).catch(() => site("Сайт не отвечает: робот играет, но отсюда его пока не видно.")); } setInterval(() => site(), 2000); setInterval(() => { if (me() && !document.hidden && !busy) watch().catch(() => {}); }, 45000); });
   draw(); if (me()) take().catch(() => {}); setInterval(() => { if (!busy && !window.trobotStill) send().catch(() => {}); }, 60000);
   document.addEventListener("visibilitychange", () => { if (document.hidden && !busy && !window.trobotStill && Date.now() - when > 15000) send().catch(() => {}); });
 })();
