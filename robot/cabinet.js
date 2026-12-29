@@ -33,7 +33,7 @@
   $("cabForm").onsubmit = (e) => { e.preventDefault(); const f = $("cabForm").elements, way = e.submitter?.value === "join" ? "join" : "login", login = f.login.value.trim(), pass = f.pass.value; run(async () => {
     // Who registers takes along what was played here; who comes in finds their own game, and the one of this browser waits aside.
     if (way === "join") { const game = gather(), x = await ask("join", { login, pass, game }); setMe({ login: x.login, rev: x.rev }); kept = game; when = Date.now(); f.pass.value = ""; say("Готово. Игра сохранена в кабинете.", true); return; }
-    const x = await ask("login", { login, pass }); f.pass.value = ""; lay(gather(), "aside-"); window.trobotStill = true; lay(x.game); setMe({ login: x.login, rev: x.rev }); fresh();
+    const x = await ask("login", { login, pass }).catch((e) => { throw e.code === 403 ? Error("Логин или пароль не подходит. Этот кабинет отдельный: вход от Тробота на твоём компьютере сюда не переносится. Если здесь ещё не регистрировался, нажми ЗАРЕГИСТРИРОВАТЬСЯ, логин и пароль можно взять те же.") : e; }); f.pass.value = ""; lay(gather(), "aside-"); window.trobotStill = true; lay(x.game); setMe({ login: x.login, rev: x.rev }); fresh();
   }); };
   // After leaving, nobody at this computer sees the game of the one who has left.
   const away = () => { window.trobotStill = true; setMe(null); lay(gather("aside-")); lay("", "aside-"); fresh(); };
