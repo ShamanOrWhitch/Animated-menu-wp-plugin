@@ -2,17 +2,19 @@
 /**
  * Plugin Name: WalkingYog Animated Space Menu
  * Description: Spatial animated WordPress menu with a central GIF/PNG/MP4, visual focal-point calibration and automatic radial navigation.
- * Version: 0.7.0
+ * Version: 0.8.0
  * Author: WalkingYog
  * Text Domain: walkingyog-animated-menu
  */
 defined('ABSPATH') || exit;
-define('WYA_MENU_VERSION', '0.7.0');
+define('WYA_MENU_VERSION', '0.8.0');
 define('WYA_MENU_FILE', __FILE__);
 define('WYA_MENU_URL', plugin_dir_url(__FILE__));
 define('WYA_MENU_PATH', plugin_dir_path(__FILE__));
 
 require_once WYA_MENU_PATH . 'admin/class-wya-admin.php';
+require_once WYA_MENU_PATH . 'robot-cabinet.php';
+WYA_Robot_Cabinet::start();
 
 final class WalkingYog_Animated_Menu {
     private static ?self $instance = null;
@@ -52,13 +54,13 @@ final class WalkingYog_Animated_Menu {
         }
         $items[] = [
             'title' => 'Тробот', 'url' => home_url('/trobot/'), 'description' => 'робот-трейдер · учебные деньги',
-            'icon' => '', 'preview' => WYA_MENU_URL . 'robot/preview.webp', 'external' => 0, 'new_tab' => 0,
+            'icon' => WYA_MENU_URL . 'robot/icon.svg', 'preview' => WYA_MENU_URL . 'robot/preview.webp', 'external' => 0, 'new_tab' => 0,
             'enabled' => 1, 'ring' => 0, 'order' => 999,
         ];
         return $items;
     }
 
-    /** Страница /trobot/: готовый пульт из папки robot/, без темы и без участия сервера в игре. */
+    /** Страница /trobot/: готовый пульт из папки robot/, без темы. Сервер хранит только игру тех, у кого есть кабинет. */
     public function robot_page($wp): void {
         if (trim((string) $wp->request, '/') !== 'trobot') return;
         $page = file_get_contents(WYA_MENU_PATH . 'robot/index.html');
