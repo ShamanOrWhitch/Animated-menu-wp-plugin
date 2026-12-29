@@ -1,7 +1,7 @@
 "use strict";
 /* The picture: candles with prices and time, the indicators under them, and the order book with the tape beside them.
    The scale of the picture is the owner's; the candles the bot decides by are set apart, in the fine settings. */
-const Chart = { fit: true, aim: true, v: null, flip: false, tf: 60, parts: { ma: true, marks: true, figs: true, vol: true, rsi: true, cmo: false, walls: true, flow: true, cells: false, poc: true }, step: 1, count: 120, off: 0, data: null, flow: null, state: null, at: null, busy: false, error: "" };
+const Chart = { sc: 74, fit: true, aim: true, v: null, flip: false, tf: 60, parts: { ma: true, marks: true, figs: true, vol: true, rsi: true, cmo: false, walls: true, flow: true, cells: false, poc: true }, step: 1, count: 120, off: 0, data: null, flow: null, state: null, at: null, busy: false, error: "" };
 try { const k = JSON.parse(localStorage.getItem("trobot-chart")); if (k) { if ([1, 5, 15, 60, 240, 720, 1440, 10080, 43200, 525600].includes(k.tf)) Chart.tf = k.tf; if ([1, 5, 10, 50].includes(k.step)) Chart.step = k.step; Chart.flip = k.flip === true; for (const p in Chart.parts) if (typeof k.parts?.[p] === "boolean") Chart.parts[p] = k.parts[p]; } } catch { /* the first time */ }
 // rise, fall: the candles, violet and gold as the owner wants them; up, down: good and bad everywhere else.
 const COLOR = { rise: "#a866ff", fall: "#ffc62e", sell: "#ff5a36", up: "#3dff7c", down: "#ff5a36", grid: "#12302f", text: "#8fb8a8", bright: "#e8dfae", ma: "#6ff0c0", slow: "#5cc8ff", back: "#061014" };
@@ -40,7 +40,7 @@ function paintChart(s) {
   each("[data-part]", (b) => { const on = Chart.parts[b.dataset.part]; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); b.hidden = s.place === "offline" && ["flow", "walls", "cells"].includes(b.dataset.part); });
   each("[data-step]", (b) => { const on = Number(b.dataset.step) === Chart.step; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
   drawHand(s);
-  $("side").hidden = s.place === "offline" || !Chart.parts.flow;
+  $("side").hidden = s.place === "offline" || !!s.couple || !Chart.parts.flow;
   const { g, W, H } = sized($("crt")), off = s.place === "offline", d = Chart.data, fits = d && d.place === s.place && d.symbol === s.config.symbol && d.tf === Chart.tf, all = fits ? d.candles : [];
   $("dollars").hidden = !s.couple; document.body.classList.toggle("couple", !!s.couple);
   if (all.length < 2) { g.fillStyle = COLOR.up; g.fillText(Chart.error || s.error || (off ? !fits ? "ОТКРЫВАЮ ИСТОРИЮ…" : "НЕТ ИСТОРИИ: нажми ОБНОВИТЬ ИСТОРИЮ" : "ЖДУ РЫНОК…"), 20, 28); if (!$("side").hidden) paintFlow(); return; }
@@ -48,9 +48,10 @@ function paintChart(s) {
   if (Chart.fit && Chart.tf >= 1440 && d.out && Chart.off < 1) { Chart.fit = false; fitTo(all, d.out); }
   // off below nothing: empty room on the right, where the price has not been yet.
   const lead = Math.max(0, Math.round(-Chart.off)), end = Math.min(all.length, all.length - Math.round(Chart.off)), start = Math.max(0, Math.min(end - 3, end + lead - Math.round(Chart.count))), ks = all.slice(start, end), closes = all.map((k) => k[4]);
-  /* Everything written stands in a band on the left: the prices, then the deal. The candles have the rest to the very right edge, and on them
-     there are lines and shapes, but not one word (the owner, 29.12.2026, for the third time: "so that every little candle is seen"). */
-  const low = ["rsi", "cmo"].filter((p) => Chart.parts[p]), band = Math.min(96, Math.round(H * 0.17)), bottom = H - 22 - low.length * band, o = Chart.parts.marks && d.out || null, deal = !!o && Chart.off < 1 && !(o.waits && !o.held), ahead = deal || d.lines || !off || s.orders.length ? (W < 500 ? 84 : 130) : 0, O = 74 + ahead, right = W - O, w = right / (ks.length + lead), X = (i) => i * w + w / 2, notes = []; g.translate(O, 0); Chart.left = O; Chart.wide = w;
+  /* The prices stand on the right, beside the last candle, as everywhere. All the rest that is written - levels, stop, goal, names - stands in a band
+     on the left, and on the candles there are lines and shapes, but not one word (the owner, 29.12.2026: "prices on the right as it was, all the
+     words about stops and goals on the left, so that every little candle is seen"). */
+  const low = ["rsi", "cmo"].filter((p) => Chart.parts[p]), band = Math.min(96, Math.round(H * 0.17)), bottom = H - 22 - low.length * band, o = Chart.parts.marks && d.out || null, deal = !!o && Chart.off < 1 && !(o.waits && !o.held), ahead = deal || d.lines || !off || s.orders.length ? (W < 500 ? 70 : 130) : 0, col = W < 500 ? 62 : 74, sc = W < 500 ? 58 : 74, O = col + ahead, right = W - O - sc, w = right / (ks.length + lead), X = (i) => i * w + w / 2, notes = []; g.translate(O, 0); Chart.left = O; Chart.wide = w; Chart.sc = sc;
   // The price scale is made by the candles; the bot's own lines may widen it a little, never squeeze them.
   let top = -Infinity, base = Infinity; for (const k of ks) { top = Math.max(top, k[2]); base = Math.min(base, k[3]); } const tall = top - base || top * 0.001; const high = top, deep = base;
   for (const p of [s.position?.avg, ...s.orders.map((o) => o.price)]) if (p && p < top + tall * 0.35 && p > base - tall * 0.35) { top = Math.max(top, p); base = Math.min(base, p); }
@@ -135,29 +136,29 @@ function paintChart(s) {
   if (cells) { const text = Chart.cellsError || (w < 12 ? "КЛАСТЕРЫ: сделай крупнее, кнопка +" : Chart.cells?.left ? "КЛАСТЕРЫ: читаю запись, осталось файлов " + Chart.cells.left : shown && !ks.some((k) => shown.has(k[0])) ? "КЛАСТЕРОВ НЕТ: эти свечи не записаны" + (s.tape.on ? "" : ", нажми ЗАПИСЫВАТЬ СТАКАН") : ""); if (text) notes.unshift([text, COLOR.bright]); }
   if (o?.waits && !o.held) notes.unshift([o.up < 0 ? "ЖДЁМ ВХОДА ВНИЗ ▼" : "ЖДЁМ ВХОДА ВВЕРХ ▲", o.up < 0 ? "#ff9a6b" : "#3dff7c"]);
   if (Chart.flip) notes.unshift(["ПЕРЕВЁРНУТ: низкая цена сверху", "#ffd166"]);
-  { const taken = [nowY]; for (const p of plate) { let at = Math.max(26, Math.min(bottom - 8, p.at)); if (Math.abs(at - nowY) < 17) at = nowY + (p.at < nowY ? -17 : 17); if (at < 18 || at > bottom + 2 || taken.some((q) => Math.abs(q - at) < 15)) continue; taken.push(at); g.fillStyle = "#0b1d1f"; g.fillRect(-O, at - 8, 73, 16); g.fillStyle = p.color; g.fillRect(-O, at - 8, 3, 16); g.fillText(p.text, -O + 5, at); } g.fillStyle = COLOR.text; for (const [at, text] of ruler) if (!taken.some((q) => Math.abs(q - at) < 14)) g.fillText(text, -O + 6, at); }
+  { const taken = []; for (const p of plate) { const at = Math.max(26, Math.min(bottom - 8, p.at)); if (at < 18 || at > bottom + 2 || taken.some((q) => Math.abs(q - at) < 15)) continue; taken.push(at); g.fillStyle = "#0b1d1f"; g.fillRect(-O, at - 8, col - 1, 16); g.fillStyle = p.color; g.fillRect(-O, at - 8, 3, 16); g.fillText(p.text, -O + 5, at, col - 7); } g.fillStyle = COLOR.text; for (const [at, text] of ruler) g.fillText(text, right + 6, at, sc - 8); }
   g.strokeStyle = COLOR.up; g.setLineDash([1, 3]); g.beginPath(); g.moveTo(0, y(now)); g.lineTo(right, y(now)); g.stroke(); g.setLineDash([]);
   // The words of the lines stand in the band too, away from the words of the deal.
   const busy = deal ? [o.avg, o.goal, o.trail ?? o.stop].filter(Boolean).map((p) => y(p)) : []; if (ahead) tags.filter((t) => !busy.some((q) => Math.abs(q - t.at) < 24)).sort((a, b) => a.at - b.at).forEach((t, i, l) => { t.at = Math.max(t.at, 29); if (i) t.at = Math.max(t.at, l[i - 1].at + 15); g.fillStyle = t.color; g.fillText(t.text, -ahead + 3, t.at, ahead - 6); });
-  g.fillStyle = COLOR.up; g.fillRect(-O, nowY - 9, 74, 18); g.fillStyle = COLOR.back; g.fillText(price(now), -O + 6, nowY);
+  g.fillStyle = COLOR.up; g.fillRect(right, nowY - 9, sc, 18); g.fillStyle = COLOR.back; g.fillText(price(now), right + 6, nowY, sc - 8);
   // The indicators, each in its own band.
   const lines = { rsi: Chart.parts.rsi ? rsiLine(closes) : null, cmo: Chart.parts.cmo ? cmoLine(closes) : null };
   low.forEach((name, i) => {
     const t = bottom + i * band, [a, b, marks] = name === "rsi" ? [0, 100, [30, 50, 70]] : [-100, 100, [-50, 0, 50]], Y = (q) => t + 8 + (b - q) / (b - a) * (band - 14); g.fillStyle = "#1c4a47"; g.fillRect(-O, t, W, 1);
-    g.fillStyle = "#0b2320"; g.fillRect(0, Y(marks[2]), right, Y(marks[0]) - Y(marks[2])); for (const m of marks) { g.fillStyle = COLOR.grid; g.fillRect(0, Math.round(Y(m)), right, 1); g.fillStyle = COLOR.text; if (Math.abs(Y(m) - t - 11) > 13) g.fillText(String(m), -O + 6, Y(m)); }
+    g.fillStyle = "#0b2320"; g.fillRect(0, Y(marks[2]), right, Y(marks[0]) - Y(marks[2])); for (const m of marks) { g.fillStyle = COLOR.grid; g.fillRect(0, Math.round(Y(m)), right, 1); g.fillStyle = COLOR.text; g.fillText(String(m), right + 6, Y(m)); }
     path(lines[name], name === "rsi" ? "#e8dfae" : "#5cc8ff", Y); const q = lines[name][end - 1]; g.fillStyle = COLOR.bright; g.fillText((name === "rsi" ? "RSI " : "CMO ") + num(q, 0), -O + 6, t + 11);
   });
-  g.fillStyle = "#1c4a47"; g.fillRect(-1, 20, 1, H - 40); if (ahead) g.fillRect(-ahead - 1, 20, 1, bottom - 20); g.fillRect(-O, H - 21, W, 1);
+  g.fillStyle = "#1c4a47"; g.fillRect(-1, 20, 1, H - 40); g.fillRect(right, 20, 1, H - 40); if (ahead) g.fillRect(-ahead - 1, 20, 1, bottom - 20); g.fillRect(-O, H - 21, W, 1);
   // The words above: of the candle under the pointer, or of the last one.
   const ax = Chart.at ? Chart.at.x - O : -1, over = Chart.at && ax >= 0 && ax < right && Chart.at.y < H - 21 ? Math.max(0, Math.min(ks.length - 1, Math.floor(ax / w))) : null, k = ks[over ?? ks.length - 1], j = start + (over ?? ks.length - 1), c = clockOf(k[0], off), chg = (k[4] / k[1] - 1) * 100;
-  let at = 6 - O; const say = (text, color) => { g.fillStyle = color; if (at + g.measureText(text).width > right) return; g.fillText(text, at, 10); at += g.measureText(text).width + 10; }; g.fillStyle = "#061014"; g.fillRect(-O, 0, W, 20);
+  let at = 6 - O; const say = (text, color) => { g.fillStyle = color; if (at + g.measureText(text).width > right + sc) return; g.fillText(text, at, 10); at += g.measureText(text).width + 10; }; g.fillStyle = "#061014"; g.fillRect(-O, 0, W, 20);
   say(`${c.d} ${MONTH[c.m]}${Chart.tf < 1440 ? " " + c.hm : " " + c.y}`, COLOR.bright); say(`${chg >= 0 ? "+" : ""}${num(chg)}%`, chg >= 0 ? COLOR.rise : COLOR.fall); for (const [name, q] of [["откр", k[1]], ["макс", k[2]], ["мин", k[3]], ["закр", k[4]]]) say(name + " " + price(q), COLOR.text); if (Chart.parts.vol) say("объём " + money(k[5] * k[4]), COLOR.text); const mineCells = shown?.get(k[0]); if (mineCells) { const [b, q] = mineCells[2].reduce((x, r) => [x[0] + r[1], x[1] + r[2]], [0, 0]); say("куплено " + money(b), COLOR.up); say("продано " + money(q), COLOR.down); } if (Chart.parts.ma) { if (ma[j]) say("ср50 " + price(ma[j]), COLOR.ma); if (slow[j]) say("ср200 " + price(slow[j]), COLOR.slow); }
   // What the shapes on the candles mean is told here, for the candle under the pointer; without a pointer, of the last one.
   if (over !== null) { const t = k[0], f = Chart.parts.figs && (d.figures || []).findLast((x) => x.kind !== "cross" && x.marks?.length && x.marks[0].t <= t && t <= x.t); if (f) say((f.side > 0 ? "▲ " : "▼ ") + f.name, f.side > 0 ? COLOR.up : COLOR.down); const e = (d.done || []).findLast((x) => x.t <= t + Chart.tf * 6e4 && t <= x.end); if (e) say("сделка " + (e.profit > 0 ? "+" : "−") + num(Math.abs(e.price / e.avg - 1) * 100, 0) + "%", e.profit > 0 ? "#3dff7c" : "#ff5a36"); const r = (d.runs || []).find((x) => x.a <= t && t <= x.b); if (r) say((r.way > 0 ? "ATLAS → POLIS +" : "POLIS → ATLAS −") + num(Math.abs(r.q / r.p - 1) * 100, 0) + "%", r.way > 0 ? "#3dff7c" : "#ff8a5c"); }
   for (const [text, color] of notes) say(text, color);
   if (over !== null) {
     g.strokeStyle = "#7d8a70"; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(X(over), 20); g.lineTo(X(over), H - 21); g.moveTo(-ahead, Chart.at.y); g.lineTo(right, Chart.at.y); g.stroke(); g.setLineDash([]);
-    if (Chart.at.y < bottom) { g.fillStyle = COLOR.bright; g.fillRect(-O, Chart.at.y - 9, 74, 18); g.fillStyle = COLOR.back; g.fillText(fix(value(Chart.at.y)), -O + 6, Chart.at.y); }
+    if (Chart.at.y < bottom) { g.fillStyle = COLOR.bright; g.fillRect(right, Chart.at.y - 9, sc, 18); g.fillStyle = COLOR.back; g.fillText(fix(value(Chart.at.y)), right + 6, Chart.at.y, sc - 8); }
     const t = `${c.d} ${MONTH[c.m]}${Chart.tf < 1440 ? " " + c.hm : ""}`, wide = g.measureText(t).width + 12, x = Math.max(0, Math.min(right - wide, X(over) - wide / 2)); g.fillStyle = COLOR.bright; g.fillRect(x, H - 20, wide, 19); g.fillStyle = COLOR.back; g.fillText(t, x + 6, H - 10);
   }
   if (!$("side").hidden) paintFlow();
@@ -320,7 +321,7 @@ addEventListener("DOMContentLoaded", () => {
   const el = $("crt"); let drag = null; const hands = new Map(), spot = (e) => { const r = el.getBoundingClientRect(); return { x: e.clientX - r.left - el.clientLeft, y: e.clientY - r.top - el.clientTop }; };
   /* Free as in TradingView (the owner, 29.12.2026): the picture is taken by the hand and moved to any side, the prices at the right are pulled to
      stretch the height, the dates below to stretch the time, two fingers do both. A double press brings everything back. */
-  const grab = (e) => { const p = spot(e); drag = { x: e.clientX, y: e.clientY, off: Chart.off, count: Chart.count, v: Chart.v, scale: { ...Chart.scale }, part: p.x < 74 ? "price" : p.y > el.clientHeight - 24 ? "time" : "all" }; };
+  const grab = (e) => { const p = spot(e); drag = { x: e.clientX, y: e.clientY, off: Chart.off, count: Chart.count, v: Chart.v, scale: { ...Chart.scale }, part: p.x > el.clientWidth - Chart.sc ? "price" : p.y > el.clientHeight - 24 ? "time" : "all" }; };
   const free = () => { $("auto").classList.toggle("on", !Chart.v); }; const stretch = (s, k) => { const mid = (s.hi + s.lo) / 2, half = Math.max(0.002, Math.min(12, (s.hi - s.lo) / 2 * k)); Chart.v = { hi: mid + half, lo: mid - half }; free(); };
   const pair = () => { const [a, b] = [...hands.values()]; return { dx: Math.max(30, Math.abs(a.x - b.x)), dy: Math.max(30, Math.abs(a.y - b.y)), wide: Math.abs(a.x - b.x) > 50, tall: Math.abs(a.y - b.y) > 50 }; };
   el.addEventListener("pointerdown", (e) => { hands.set(e.pointerId, { x: e.clientX, y: e.clientY }); try { el.setPointerCapture(e.pointerId); } catch { /* a finger already gone */ } if (hands.size === 2) drag = { two: pair(), count: Chart.count, scale: { ...Chart.scale } }; else grab(e); });
@@ -332,11 +333,11 @@ addEventListener("DOMContentLoaded", () => {
       else if (drag.part === "time") { Chart.fit = false; Chart.count = drag.count; Chart.off = drag.off; zoom(Math.exp(-dx / 260), 1); }
       else { Chart.off = drag.off + dx / (Chart.wide || 5); if (drag.v || drag.up || Math.abs(dy) > 14) { if (!drag.up) { drag.up = true; if (!drag.v) drag.y = e.clientY; } const s = drag.scale, by = (e.clientY - drag.y) / Math.max(60, el.clientHeight - 90) * (s.hi - s.lo) * (Chart.flip ? -1 : 1); Chart.v = { hi: s.hi + by, lo: s.lo + by }; free(); } }
     }
-    const p = spot(e); el.style.cursor = p.x < 74 ? "ns-resize" : p.y > el.clientHeight - 24 ? "ew-resize" : drag ? "grabbing" : "crosshair"; again();
+    const p = spot(e); el.style.cursor = p.x > el.clientWidth - Chart.sc ? "ns-resize" : p.y > el.clientHeight - 24 ? "ew-resize" : drag ? "grabbing" : "crosshair"; again();
   });
   $("auto").onclick = () => { Chart.v = null; Chart.aim = true; if (Chart.off < 0) Chart.off = 0; free(); again(); }; free();
   for (const n of ["pointerup", "pointercancel"]) el.addEventListener(n, (e) => { hands.delete(e.pointerId); drag = null; }); el.addEventListener("pointerleave", () => { Chart.at = null; again(); });
-  el.addEventListener("wheel", (e) => { e.preventDefault(); if (e.shiftKey || e.ctrlKey || spot(e).x < 74) { stretch({ ...Chart.scale }, (e.deltaY || e.deltaX) > 0 ? 1.12 : 1 / 1.12); again(); return; } zoom(e.deltaY > 0 ? 1.15 : 1 / 1.15, Math.max(0, Math.min(1, (spot(e).x - Chart.left) / Math.max(1, el.clientWidth - Chart.left)))); }, { passive: false });
+  el.addEventListener("wheel", (e) => { e.preventDefault(); if (e.shiftKey || e.ctrlKey || spot(e).x > el.clientWidth - Chart.sc) { stretch({ ...Chart.scale }, (e.deltaY || e.deltaX) > 0 ? 1.12 : 1 / 1.12); again(); return; } zoom(e.deltaY > 0 ? 1.15 : 1 / 1.15, Math.max(0, Math.min(1, (spot(e).x - Chart.left) / Math.max(1, el.clientWidth - Chart.left - Chart.sc)))); }, { passive: false });
   $("whole").onclick = () => { Chart.fit = false; Chart.aim = false; Chart.v = null; free(); Chart.off = 0; Chart.count = Chart.data?.candles.length || Chart.count; again(); };
   each("[data-zoom]", (b) => { b.onclick = () => zoom(b.dataset.zoom === "in" ? 1 / 1.3 : 1.3); });
   // The same without a wheel: plus and minus make it bigger and smaller, the arrows go through the time.
@@ -345,7 +346,7 @@ addEventListener("DOMContentLoaded", () => {
     const go = e.key === "+" || ["Equal", "NumpadAdd"].includes(e.code) ? () => zoom(1 / 1.15) : e.key === "-" || ["Minus", "NumpadSubtract"].includes(e.code) ? () => zoom(1.15) : e.key === "ArrowLeft" ? () => slide(1) : e.key === "ArrowRight" ? () => slide(-1) : null;
     if (go) { e.preventDefault(); go(); }
   });
-  el.addEventListener("dblclick", (e) => { Chart.v = null; Chart.aim = true; free(); if (spot(e).x >= 74) { Chart.count = 120; Chart.off = 0; } again(); });
+  el.addEventListener("dblclick", (e) => { Chart.v = null; Chart.aim = true; free(); if (spot(e).x <= el.clientWidth - Chart.sc) { Chart.count = 120; Chart.off = 0; } again(); });
   (async function loop() { await fetchChart(); setTimeout(loop, place === "offline" ? last?.config.running ? 400 : 1500 : 2000); })();
   (async function loop() { await fetchCells(); setTimeout(loop, Chart.cells?.left ? 500 : 2000); })();
   (async function loop() { await fetchFlow(); setTimeout(loop, Chart.flow?.wire ? 250 : 700); })();

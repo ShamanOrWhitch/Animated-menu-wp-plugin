@@ -63,13 +63,13 @@ final class WYA_Robot_Shift {
 
     public static function run(WP_REST_Request $r): WP_REST_Response {
         global $wpdb; WYA_Robot_Cabinet::tables(); $people = WYA_Robot_Cabinet::people(); $index = self::index();
-        if ($r['ask']) { $need = []; foreach (self::coins() as $s) $need[$s] = ['q' => $index[$s]['q'] ?? 0, 'd' => $index[$s]['d'] ?? 0, 'rules' => isset($index[$s]['rules']) || is_file(WYA_MENU_PATH . 'robot/history/' . $s . '.json')]; return self::say(['coins' => $need, 'robots' => (int) $wpdb->get_var("SELECT COUNT(*) FROM $people WHERE work = 1")]); }
+        if ($r['ask']) { $need = []; foreach (self::coins() as $s) $need[$s] = ['q' => $index[$s]['q'] ?? 0, 'd' => $index[$s]['d'] ?? 0, 'rules' => isset($index[$s]['rules']) || is_file(WYA_MENU_PATH . 'robot/history/' . $s . '.json')]; return self::say(['pair' => $index['POLISATLAS']['p'] ?? 0, 'coins' => $need, 'robots' => (int) $wpdb->get_var("SELECT COUNT(*) FROM $people WHERE work = 1")]); }
         // Двое сразу одну игру не двигают.
         $lock = (int) get_option('wya_robot_lock'); if ($lock > time() - 60) return self::say(['moved' => 0, 'left' => 0, 'notes' => ['уже идёт']]); update_option('wya_robot_lock', time(), false);
         $from = microtime(true); $notes = []; $moved = 0;
         if (!$r['more']) {
             $fresh = []; foreach (($r['keys']['keys'] ?? []) as $k) if (is_array($k) && ($k['kty'] ?? '') === 'RSA' && self::pem($k) !== '') $fresh[] = ['kid' => (string) $k['kid'], 'n' => $k['n'], 'e' => $k['e']]; if (count($fresh) > 1 && count($fresh) <= 12) update_option('wya_robot_keys', $fresh, false);
-            [$x, $why] = self::node(['join', self::dir()], wp_json_encode(['q' => (object) ($r['q'] ?: []), 'd' => (object) ($r['d'] ?: []), 'rules' => (object) ($r['rules'] ?: [])]), 15); if (!$x) $notes[] = 'свечи: ' . $why; $index = self::index(); update_option('wya_robot_beat', time(), false);
+            [$x, $why] = self::node(['join', self::dir()], wp_json_encode(['q' => (object) ($r['q'] ?: []), 'd' => (object) ($r['d'] ?: []), 'rules' => (object) ($r['rules'] ?: []), 'p' => array_values((array) ($r['p'] ?: []))]), 15); if (!$x) $notes[] = 'свечи: ' . $why; $index = self::index(); update_option('wya_robot_beat', time(), false);
         }
         $bar = 0; foreach ($index as $c) $bar = max($bar, (int) (($c['q'] ?? 0) / 1000) + 900);
         while (microtime(true) - $from < self::BUDGET) {

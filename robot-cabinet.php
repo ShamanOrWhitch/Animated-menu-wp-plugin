@@ -111,7 +111,7 @@ final class WYA_Robot_Cabinet {
     public static function drive(WP_REST_Request $r): WP_REST_Response {
         global $wpdb; $p = self::who(); if (!$p) return self::no('Войди в кабинет заново', 401); $x = self::lively($r['live']); if (!$x) return self::no('Игра не читается или слишком большая');
         if (self::often('live' . $p->id, 200, 300)) return self::no('Слишком часто', 429);
-        $n = $wpdb->query($wpdb->prepare('UPDATE ' . self::people() . ' SET live = %s, live_rev = live_rev + 1, work = %d, stepped = 0, seen = %d WHERE id = %d AND live_rev = %d', $r['live'], ($x['config']['running'] ?? false) === true ? 1 : 0, time(), $p->id, (int) $r['rev']));
+        $n = $wpdb->query($wpdb->prepare('UPDATE ' . self::people() . ' SET live = %s, live_rev = live_rev + 1, work = %d, stepped = 0, seen = %d WHERE id = %d AND live_rev = %d', $r['live'], (($x['config']['running'] ?? false) === true || ($x['flow']['config']['running'] ?? false) === true) ? 1 : 0, time(), $p->id, (int) $r['rev']));
         return $n ? self::say(['liveRev' => (int) $r['rev'] + 1]) : self::say(['error' => 'Робот на сайте ушёл вперёд'] + self::robot($p), 409);
     }
 
@@ -123,7 +123,7 @@ final class WYA_Robot_Cabinet {
         if ((int) $wpdb->get_var('SELECT COUNT(*) FROM ' . self::people()) >= self::PEOPLE) return self::no('Мест больше нет', 503);
         $game = self::pack($r['game']); if ($game === null) return self::no('Игра не читается или слишком большая'); $live = (string) ($r['live'] ?? ''); $alive = $live === '' ? null : self::lively($live); if ($live !== '' && !$alive) return self::no('Игра не читается или слишком большая');
         $was = $wpdb->suppress_errors(true);
-        $ok = $wpdb->insert(self::people(), ['login' => $login, 'pass' => password_hash($pass, PASSWORD_DEFAULT), 'game' => $game, 'rev' => 1, 'made' => time(), 'seen' => time(), 'live' => $live, 'live_rev' => 1, 'work' => ($alive['config']['running'] ?? false) === true ? 1 : 0, 'stepped' => 0], ['%s', '%s', '%s', '%d', '%d', '%d', '%s', '%d', '%d', '%d']);
+        $ok = $wpdb->insert(self::people(), ['login' => $login, 'pass' => password_hash($pass, PASSWORD_DEFAULT), 'game' => $game, 'rev' => 1, 'made' => time(), 'seen' => time(), 'live' => $live, 'live_rev' => 1, 'work' => (($alive['config']['running'] ?? false) === true || ($alive['flow']['config']['running'] ?? false) === true) ? 1 : 0, 'stepped' => 0], ['%s', '%s', '%s', '%d', '%d', '%d', '%s', '%d', '%d', '%d']);
         $wpdb->suppress_errors($was); if (!$ok) return self::no('Такой логин уже занят', 409);
         self::open_door((int) $wpdb->insert_id); return self::say(['login' => $login, 'rev' => 1, 'liveRev' => 1]);
     }
