@@ -53,7 +53,7 @@ function drawRule(c, s) {
 let drafting = 0; async function turn(patch) {
   // A slider that is turned takes the line back from the hand: the stop its own, the goal its own, the parts divide the way to the last goal anew.
   { const o = Chart.data?.out, sym = last?.config?.symbol, was = ({ ...last?.config, ...draft }).lines, l = o?.hand && was?.[sym]; if (l) { const z = { ...l, goals: [...l.goals] }; if ("under" in patch || "frame" in patch) z.stop = null; if ("goals" in patch || "by" in patch) z.goals = []; if ("outof" in patch && z.goals.length) { const end = z.goals.at(-1), from = o.avg; z.goals = Array.from({ length: patch.outof }, (_, k) => k === patch.outof - 1 ? end : Number((from * (end / from) ** ((k + 1) / patch.outof)).toPrecision(6))); } if (JSON.stringify(z) !== JSON.stringify(l)) patch = { ...patch, lines: { ...was, [sym]: z } }; } }
-  if (!last?.config) return; draft = { ...draft, ...patch }; for (const k of Object.keys(draft)) if (draft[k] === last.config[k]) delete draft[k]; if (!Object.keys(draft).length) draft = null; drawRule(last.config, last);
+  if (!last?.config) return; draft = { ...draft, ...patch }; for (const k of Object.keys(draft)) if (JSON.stringify(draft[k]) === JSON.stringify(last.config[k])) delete draft[k]; if (!Object.keys(draft).length) draft = null; drawRule(last.config, last);
   const mark = ++drafting; await new Promise((ok) => setTimeout(ok, 90)); if (mark !== drafting) return; await act({ do: "draft", patch: draft }); await fetchChart(true);
 }
 /* What will happen after the press (the owner, 29.12.2026: "does it change at once, or go on in the old way and switch some day?"). */
