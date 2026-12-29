@@ -12,10 +12,15 @@ const PAIRWAY = {
 const sum = (x, q) => [[x.atlas, "ATLAS"], [x.polis, "POLIS"]].filter((y) => y[0] > 0).map((y) => many(y[0]) + " " + y[1]).join(" + ") + (q ? " (" + dollar(x.atlas * q.A + x.polis * q.P) + ")" : ""), typed = (id) => { const t = $(id).value.replace(/\s/g, "").replace(",", "."); return t ? Number(t) : 0; };
 /* What an exchange of so many dollars loses in the pools of today: measured on 27.12.2026, docs/LAB.md. */
 const spoils = (x) => { const lost = x / (x + 50000) * 100; return lost < 1 ? " Обмен такой суммы цену почти не портит." : ` Обмен половины такой суммы потерял бы в нынешних пулах ${num(lost, 0)}%${last.config.thin ? ", это учтено" : ", сейчас это не учтено"}.`; };
-/* Under the fields: what each of the two is worth on the first day, and both together. */
+/* Under the fields and on the top board: how many of each coin, what one cost on that day, and all together (the owner, 29.12.2026: "сколько
+   стоят они на тот момент… одни и другие, значит, у нас есть общее количество в долларах"). The picture shows another thing: ATLAS for one POLIS. */
 function worthOf() {
-  const q = last?.couple?.quote; if (!q) return; const a = typed("atlas") * q.A, p = typed("polis") * q.P; if (!(a + p > 0)) { $("worthOf").textContent = ""; return; }
-  $("worthOf").textContent = `${date(q.t)}: ATLAS ${dollar(a)} + POLIS ${dollar(p)} = ${dollar(a + p)}. Один ATLAS ${cent(q.A)}, один POLIS ${cent(q.P)}.` + (q.today ? ` Сегодня эти монеты стоят ${dollar(typed("polis") * q.today[0] + typed("atlas") * q.today[1])}.` : "") + spoils((a + p) / 2);
+  const w = last?.couple, q = w?.quote, box = $("worthOf"); if (!q) { box.replaceChildren(); return; }
+  const n = [typed("atlas"), typed("polis")].map((x) => x > 0 ? x : 0), a = n[0] * q.A, p = n[1] * q.P, rows = [["", "сколько", "цена " + date(q.t), "сумма"], ["ATLAS", many(n[0]), cent(q.A), dollar(a)], ["POLIS", many(n[1]), cent(q.P), dollar(p)], ["ИТОГО", "", "", dollar(a + p)]];
+  const table = document.createElement("table"); for (const [k, r] of rows.entries()) { const tr = document.createElement("tr"); r.forEach((t, c) => { const e = document.createElement(k && c ? "td" : "th"); e.textContent = t; tr.append(e); }); table.append(tr); }
+  const say = (t) => { const e = document.createElement("p"); e.textContent = t; return e; };
+  box.replaceChildren(table, say(`Курс на графике: 1 POLIS = ${num(q.P / q.A, 1)} ATLAS.`), ...(a + p > 0 ? [say((q.today ? `Сегодня эти же монеты стоят ${dollar(n[1] * q.today[0] + n[0] * q.today[1])}.` : "") + spoils((a + p) / 2))] : []));
+  if (!w.dollars) show($("net"), [[[n[0], "ATLAS"], [n[1], "POLIS"]].filter((x) => x[0]).map((x) => many(x[0]) + " " + x[1]).join(" + ") || "Впиши монеты", a + p > 0 ? "= " + dollar(a + p) + " на " + date(q.t) : "и нажми СТАРТ"]);
 }
 /* The savings box. farm: a part of what the exchanges have brought, the rest is added to the work; sum: so many dollars when
    all that works has reached the mark. */

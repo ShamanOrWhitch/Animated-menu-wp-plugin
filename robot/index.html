@@ -32,7 +32,7 @@
   <div class="grid three"><button class="key sw" data-set="turn=keep" title="Живёт до своей цели">ДЕРЖАТЬ</button><button class="key sw" data-set="turn=even" title="Закрыть, когда вернётся к цене входа">В НОЛЬ</button><button class="key sw" data-set="turn=close" title="Закрыть сразу по рынку">СРАЗУ</button></div>
   <form id="form">
    <h2>Деньги и монеты</h2>
-   <label id="fundsBox">Сумма<input name="funds" inputmode="decimal"></label><div id="unitBox" hidden><label>ATLAS<input id="atlas" inputmode="decimal"></label><label>POLIS<input id="polis" inputmode="decimal"></label><label class="check"><input type="checkbox" id="even"> Автообмен: уравнять пополам на входе</label><p id="worthOf"></p></div>
+   <label id="fundsBox">Сумма<input name="funds" inputmode="decimal"></label><div id="unitBox" hidden><label>ATLAS<input id="atlas" inputmode="decimal"></label><label>POLIS<input id="polis" inputmode="decimal"></label><label class="check"><input type="checkbox" id="even"> Автообмен: уравнять пополам на входе</label><div id="worthOf" aria-live="polite"></div></div>
    <label>Монета на экране<input name="symbol" maxlength="24" spellcheck="false"></label>
    <label class="wide">Корзина автопилота<input name="coins" maxlength="160" spellcheck="false"></label>
    <details><summary>Тонкая настройка</summary>

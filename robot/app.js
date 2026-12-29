@@ -107,6 +107,11 @@ $("run").onclick = async () => {
   if (!last || last.closed) return;
   // The history is over: START goes from the chosen day once more.
   if (last.couple && !last.config.running && last.error === "История кончилась" && !await act({ do: "restart", day: $("day").value })) return;
+  // What is typed is what is put in: nobody has to press the button at the very bottom first (29.12.2026).
+  if (last.couple && !last.couple.dollars && !last.config.running) {
+    const atlas = typed("atlas"), polis = typed("polis"), even = $("even").checked; if (!(atlas >= 0) || !(polis >= 0) || !(atlas + polis > 0)) { $("msg").textContent = "Введи, сколько ATLAS и сколько POLIS"; return; }
+    if ((atlas !== last.config.atlas || polis !== last.config.polis || even !== last.config.even) && !await set({ atlas, polis, even })) return; touched = false;
+  }
   if (place !== "real" || last.config.running) { ready = 0; return set({ running: !last.config.running }); }
   if (Date.now() - ready > 6000) { ready = Date.now(); $("run").textContent = `ТОЧНО? ${num(last.config.funds, 0)} USDT`; setTimeout(() => { if (last && !last.closed && !last.config.running) $("run").textContent = "СТАРТ"; }, 6000); return; }
   ready = 0; await act({ do: "set", patch: { running: true }, sure: true });
@@ -128,7 +133,7 @@ $("sense").oninput = () => { $("days").textContent = "средняя за " + Ma
 /* Where the days go, what the bot does about it, and how often that has been right: counted on the history, not guessed. */
 function drawSky(s) {
   const k = s.view?.sky, way = k?.mode, c = s.config, w = way === "up" ? "ТРЕНД ВВЕРХ ▲" : way === "down" ? "ТРЕНД ВНИЗ ▼" : k?.avg ? "ПЕРЕЛОМ, ЦЕНА У СРЕДНЕЙ" : "ТРЕНД: ЖДУ СВЕЧИ"; $("sky").className = way || ""; $("skyWay").textContent = w;
-  if (s.couple) { const g = s.couple; $("sky").className = !g.dollars ? "" : g.inside ? "up" : "down"; $("skyWay").textContent = !g.dollars ? "ATLAS И POLIS" : g.inside ? "РАБОТАЕМ В МОНЕТАХ" : "ОБЕ ПАДАЮТ ▼"; $("skyDo").textContent = !g.dollars ? "Нажми СТАРТ" : g.inside ? PAIRWAY[c.mode] : g.coins[0] + g.coins[1] > 0 ? "часть ждёт в USDC, остальное работает в монетах" : "всё ждёт в USDC, вернёмся, когда обе пойдут вверх"; $("skyOdds").textContent = ""; return; }
+  if (s.couple) { const g = s.couple; $("sky").className = !g.dollars ? "" : g.inside ? "up" : "down"; $("skyWay").textContent = !g.dollars ? "ATLAS И POLIS" : g.inside ? "РАБОТАЕМ В МОНЕТАХ" : "ОБЕ ПАДАЮТ ▼"; $("skyDo").textContent = !g.dollars ? "Нажми СТАРТ" : g.inside ? PAIRWAY[c.mode] : g.coins[0] + g.coins[1] > 0 ? "часть ждёт в USDC, остальное работает в монетах" : "всё ждёт в USDC, вернёмся, когда обе пойдут вверх"; $("skyOdds").textContent = "График: сколько ATLAS дают за 1 POLIS"; return; }
   const does = { up: "только на рост", down: "только на падение", range: "боковик, в обе стороны", contra: "против толпы", break: "ждём пробоя", hold: "купил и держи", knife: "ждём обвала, лимитки далеко внизу", buyer: "ждём сильного покупателя", wide: "меняем на широком ходе", figure: way === "up" ? "ждём двойное дно, на рост" : way === "down" ? "ждём голову и плечи, на падение" : "ждём тренда", auto: way === "up" ? "на рост" : way === "down" && c.shorts ? "на падение" : "ждём" }[c.mode], against = (c.mode === "up" || c.mode === "hold") && way === "down" || c.mode === "down" && way === "up";
   $("skyDo").textContent = "Торгуем: " + (c.symbol === "POLISATLAS" && (c.mode === "range" || c.mode === "wide") ? "сетка от середины" : does) + (against ? ". ПРОТИВ ТРЕНДА!" : ""); const o = c.symbol === "POLISATLAS" ? null : s.odds?.sky?.[way]; $("skyOdds").textContent = o ? `Через неделю сбывалось ${o.hit} раз из 100: ${num(o.win, 1)}% или ${num(o.lose, 1)}%` : "";
 }
