@@ -2,12 +2,12 @@
 /**
  * Plugin Name: WalkingYog Animated Space Menu
  * Description: Spatial animated WordPress menu with a central GIF/PNG/MP4, visual focal-point calibration and automatic radial navigation.
- * Version: 0.11.0
+ * Version: 0.11.1
  * Author: WalkingYog
  * Text Domain: walkingyog-animated-menu
  */
 defined('ABSPATH') || exit;
-define('WYA_MENU_VERSION', '0.11.0');
+define('WYA_MENU_VERSION', '0.11.1');
 define('WYA_MENU_FILE', __FILE__);
 define('WYA_MENU_URL', plugin_dir_url(__FILE__));
 define('WYA_MENU_PATH', plugin_dir_path(__FILE__));
@@ -72,6 +72,7 @@ final class WalkingYog_Animated_Menu {
         status_header(200);
         header('Content-Type: text/html; charset=utf-8');
         header('X-Content-Type-Options: nosniff');
+        header('Cache-Control: no-cache, must-revalidate');
         echo str_replace('<head>', '<head><base href="' . esc_url(WYA_MENU_URL . 'robot/') . '">', $page);
         exit;
     }
