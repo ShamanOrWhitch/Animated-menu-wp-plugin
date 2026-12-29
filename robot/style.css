@@ -82,3 +82,5 @@ header .plate:first-child{gap:5px}header .plate:first-child .key{flex:1 1 auto;p
 .right{display:flex;flex-direction:column}.right>*{flex:none}.right>#fills{flex:1 1 170px;height:auto;max-height:none;min-height:170px;overflow:auto}
 #form{align-items:start}@media(min-width:1001px){.bench #form{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 24px;grid-column:span 2}.bench #form h2,.bench #form details{grid-column:1/-1}.bench #form details[open]{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 24px}.bench #form summary{grid-column:1/-1}.bench #form>.key{justify-self:start;padding:10px 34px}}
 #plainForm{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:4px 34px;margin-top:6px;align-items:start}#plainForm input[type=range]{display:block;width:100%;min-height:30px}#plainForm #stopText{margin:4px 0 0}
+
+.check[hidden],.wide[hidden]{display:none}
