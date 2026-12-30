@@ -34,6 +34,8 @@ function drawWallet() {
 }
 $("walletGo").onclick = () => { if (!phantom()) location.reload(); else if (Wallet.account && real && real.address !== short(Wallet.account.address)) askSwap({ do: "address", address: Wallet.account.address }).then(drawWallet); else connectWallet(); };
 $("walletOff").onclick = async () => { try { await phantom()?.features["standard:disconnect"]?.disconnect(); } catch { /* it forgets anyway */ } Wallet.account = null; Wallet.error = ""; drawWallet(); };
+/** For the door of the Trobot at the server (site/bridge.js): whose wallet it is, and a signature under words, not under money. */
+window.trobotPhantom = { ready: () => !!phantom()?.features["solana:signMessage"], account: async () => (Wallet.account || await connectWallet())?.address || null, sign: async (text) => { const w = phantom(), account = (await w.features["standard:connect"].connect())?.accounts?.[0] || Wallet.account, [r] = await w.features["solana:signMessage"].signMessage({ account, message: new TextEncoder().encode(text) }); return btoa(String.fromCharCode(...r.signature)); } };
 const SIGNS = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 function base58(bytes) { let n = 0n, s = ""; for (const b of bytes) n = n * 256n + BigInt(b); while (n) { s = SIGNS[Number(n % 58n)] + s; n /= 58n; } for (const b of bytes) { if (b) break; s = "1" + s; } return s; }
 const coins = (x, name) => (x ? num(x, x >= 1000 || Number.isInteger(x) ? 0 : x >= 1 ? 2 : 6) : "0") + " " + name;
