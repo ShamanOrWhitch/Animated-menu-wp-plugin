@@ -13,7 +13,29 @@ final class WYA_Robot_Shift {
     public static function start(): void { add_action('rest_api_init', [self::class, 'routes']); }
     public static function routes(): void {
         register_rest_route('trobot/v1', '/shift', ['methods' => 'POST', 'callback' => [self::class, 'run'], 'permission_callback' => [self::class, 'signed']]);
+        register_rest_route('trobot/v1', '/keep', ['methods' => 'POST', 'callback' => [self::class, 'keep'], 'permission_callback' => [self::class, 'render']]);
     }
+    /** Только сервис на Render, не GitHub: у него память настоящего Тробота. */
+    public static function render(WP_REST_Request $r) {
+        $why = self::check((string) $r->get_header('x_trobot_pass'), [], time(), self::clock()); return $why === '' ? true : new WP_Error('trobot_keep', 'Не та дверь: ' . $why, ['status' => 403]);
+    }
+    /** 0.18.0: память Тробота, который живёт на Render. Она заперта его ключом, сайт прочесть её не может. Пишет только тот, чья очередь: старая копия сервиса после перезапуска получает отказ. */
+    public static function keep(WP_REST_Request $r): WP_REST_Response {
+        global $wpdb; $t = $wpdb->options; $n = 'wya_robot_memory'; $do = (string) $r['do'];
+        $get = static function () use ($wpdb, $t, $n) { return (string) $wpdb->get_var($wpdb->prepare("SELECT option_value FROM $t WHERE option_name = %s", $n)); };
+        if ($do === 'take') {
+            $wpdb->query($wpdb->prepare("INSERT IGNORE INTO $t (option_name, option_value, autoload) VALUES (%s, %s, 'no')", $n, '0|'));
+            for ($i = 0; $i < 5; $i++) {
+                $was = $get(); $p = explode('|', $was, 2); $turn = (int) $p[0]; $blob = $p[1] ?? '';
+                $done = $wpdb->query($wpdb->prepare("UPDATE $t SET option_value = %s WHERE option_name = %s AND option_value = %s", ($turn + 1) . '|' . $blob, $n, $was)); if ($done === 1) { if ($blob !== '') update_option('wya_robot_memory_before', $blob, false); return self::say(['turn' => $turn + 1, 'blob' => $blob === '' ? null : $blob]); }
+            }
+            return self::said(['error' => 'занято'], 503);
+        }
+        $turn = (int) $r['turn']; $blob = $r['blob']; if ($do !== 'put' || $turn < 1 || !is_string($blob) || strlen($blob) > 900000 || !preg_match('~^[A-Za-z0-9+/]+=*$~D', $blob)) return self::said(['error' => 'не читается'], 400);
+        $done = $wpdb->query($wpdb->prepare("UPDATE $t SET option_value = %s WHERE option_name = %s AND option_value LIKE %s", $turn . '|' . $blob, $n, $turn . '|%')); if ($done === 1) return self::say(['kept' => true]);
+        return (int) $get() === $turn ? self::said(['error' => 'не записалось'], 503) : self::said(['error' => 'очередь ушла'], 409);
+    }
+    private static function said(array $x, int $code): WP_REST_Response { $r = self::say($x); $r->set_status($code); return $r; }
     public static function signed(WP_REST_Request $r) {
         $why = self::check((string) $r->get_header('x_trobot_pass'), self::keys(), time(), self::clock());
         return $why === '' ? true : new WP_Error('trobot_shift', 'Не та дверь: ' . $why, ['status' => 403]);
