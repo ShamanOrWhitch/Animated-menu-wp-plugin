@@ -83,14 +83,19 @@ async function act(body) {
   catch { $("dead").hidden = false; return false; }
 }
 const set = async (patch) => { const ok = await act({ do: "set", patch }); fetchChart(true); return ok; };   // the picture follows at once
+/* Two ways in and no third (the owner, 30.12.2026): ONLINE is the real money, the pair and the exchange; OFFLINE is every robot one practises with. */
+const GROUP = { solana: "live", real: "live", offline: "play", online: "play" }, lastOf = { live: "solana", play: "offline" };
+function sides() { const g = GROUP[place]; lastOf[g] = place; each("[data-place]", (b) => { b.classList.toggle("on", b.dataset.place === place); b.setAttribute("aria-pressed", b.dataset.place === place); }); each("[data-group]", (b) => { b.classList.toggle("on", b.dataset.group === g); b.setAttribute("aria-pressed", b.dataset.group === g); }); each("[data-of]", (b) => { b.hidden = b.dataset.of !== g; }); }
 function draw(s) {
   if (s.place !== place) return;
+  // On the site the real desk is shown only while the home Trobot answers: see site/bridge.js.
+  window.trobotHome?.card(s.away ? place : null, s.away); if (s.away) { last = { place, closed: true }; document.body.classList.remove("real", "off", "closed"); document.body.classList.add("sol"); $("sol").hidden = true; sides(); return; }
   document.body.classList.toggle("sol", place === "solana"); $("sol").hidden = place !== "solana";
-  if (place === "solana") { last = { place, closed: true }; document.body.classList.remove("real", "off", "closed"); each("[data-place]", (b) => { b.classList.toggle("on", b.dataset.place === place); b.setAttribute("aria-pressed", b.dataset.place === place); }); drawSolana(s); return; }
+  if (place === "solana") { last = { place, closed: true }; document.body.classList.remove("real", "off", "closed"); sides(); drawSolana(s); return; }
   last = s; document.body.classList.toggle("real", place === "real"); document.body.classList.toggle("closed", !!s.closed);
   $("badge").textContent = place !== "real" ? "УЧЕБНЫЕ ДЕНЬГИ" : s.closed ? "НУЖЕН ВХОД" : { live: "НАСТОЯЩИЕ ДЕНЬГИ", demo: "ДЕМО-СЧЁТ БИРЖИ", testnet: "ТЕСТОВАЯ БИРЖА" }[s.net];
   if (s.closed) {
-    document.body.classList.remove("off"); $("time").hidden = true; $("desert").hidden = true; each("[data-place]", (b) => { b.classList.toggle("on", b.dataset.place === place); b.setAttribute("aria-pressed", b.dataset.place === place); });
+    document.body.classList.remove("off"); $("time").hidden = true; $("desert").hidden = true; sides();
     for (const id of ["top", "mode", "net", "account", "orders", "fills", "hint", "lamps"]) $(id).textContent = ""; $("basket").replaceChildren(); $("now").textContent = s.vault.open ? "Введи ключ биржи в разделе «Вход и биржа»." : "Биржа заперта. Войди в разделе «Вход и биржа»."; closedChart($("now").textContent); return;
   }
   if (s.couple?.dollars) Object.assign(s.account, { funds: s.couple.dollars, begun: s.couple.dollars, equity: s.couple.now, bot: s.couple.now, box: 0 }); else if (s.couple) Object.assign(s.account, { funds: s.couple.put, begun: s.couple.put, equity: s.couple.put, bot: s.couple.put, box: 0 });
@@ -100,7 +105,7 @@ function draw(s) {
   // What belongs to the coins of an exchange has no meaning where one token is poured into another.
   if (!Couple1.done) { Couple1.done = true; for (const x of [$("orders"), $("basket"), ...document.querySelectorAll("[data-side],[data-set^='turn=']")]) { const box = x.closest(".grid") && !x.id ? x.closest(".grid") : x; box.classList.add("coinsOnly"); const t = box.previousElementSibling; if (t && /^(H2|H3|P)$/.test(t.tagName)) t.classList.add("coinsOnly"); } }
   document.body.classList.toggle("off", off); $("time").hidden = !off; $("desert").hidden = off || place === "real"; $("anew").hidden = place !== "online"; if (!s.couple) $("track").hidden = true; $("autobox").hidden = !["auto", "figure"].includes(c.mode); drawSky(s);
-  each("[data-place]", (b) => { b.classList.toggle("on", b.dataset.place === place); b.setAttribute("aria-pressed", b.dataset.place === place); });
+  sides();
   each("[data-set]", (b) => { const [key, val] = b.dataset.set.split("="), on = key === "mode" ? wayOf(c) === val : c[key] === val; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
   show($("top"), [[[coin(c.symbol), "b"], " " + price(s.price)], off ? new Date(s.now).toLocaleDateString("ru-RU", { timeZone: "UTC" }) : s.age === null ? "жду рынок…" : num(s.age / 1000, 0) + " с назад"]);
   show($("mode"), [NAME[c.mode] || "АВТОПИЛОТ", s.loading || (s.error ? [[s.error, "i"]] : c.running ? "работает" : "стоит")]);
@@ -225,7 +230,7 @@ $("ruleApply").onclick = async () => { const p = draft; if (!p) return; draft = 
 const mineSet = (l) => set({ mine: { ...last.config.mine, [last.config.symbol]: l } });
 $("mine").onchange = () => { const l = $("mine").value.replace(/,(?=\d)/g, ".").split(/[^\d.]+/).filter(Boolean).map(Number); if (l.some((x) => !(x > 0))) { $("msg").textContent = "Уровни: цены через пробел, например 2605 3061 3210"; return; } mineSet(l); $("mine").blur(); }; $("mineTake").onclick = () => mineSet(Chart.data.marks.map((x) => Number(price(x.price))));
 $("patient").onchange = () => set({ patient: $("patient").checked }); $("nostop").onchange = () => set({ nostop: $("nostop").checked }); $("band").oninput = () => { $("bandText").textContent = bandWord(Number($("band").value)); }; $("band").onchange = () => { set({ band: Number($("band").value) }); $("band").blur(); };
-each("[data-place]", (b) => { b.onclick = () => { place = b.dataset.place; try { localStorage.setItem("trobot-place", place); } catch { /* no memory, no matter */ } touched = false; $("msg").textContent = ""; $("coins").dataset.v = ""; ready = 0; load(); }; });
+each("[data-group]", (b) => { b.onclick = () => document.querySelector(`[data-place=${lastOf[b.dataset.group]}]`).click(); }); sides(); each("[data-place]", (b) => { b.onclick = () => { place = b.dataset.place; try { localStorage.setItem("trobot-place", place); } catch { /* no memory, no matter */ } touched = false; $("msg").textContent = ""; $("coins").dataset.v = ""; ready = 0; load(); }; });
 each("[data-set]", (b) => { b.onclick = () => { const [k, v] = b.dataset.set.split("="); if (k === "mode") Chart.fit = Chart.aim = true; Chart.v = null; set(k === "mode" && last?.config && !pairOf(last.config) ? sided(v) : { [k]: v }); }; });
 each("[data-side]", (b) => { b.onclick = () => act({ do: "lever", side: b.dataset.side, all: "all" in b.dataset }); });
 $("form").oninput = () => { touched = true; worthOf(); };
