@@ -18,6 +18,7 @@ function fuel(r) {
 }
 /** What he does this minute, in one sentence. */
 function doing(r) {
+  if (r.moved) return ["ПЕРЕЕХАЛ НА СЕРВЕР", "Тот же Тробот с теми же монетами работает там без компьютера и света. Управляй им на сайте: walkingyog.com/trobot. Запасной ключ остался здесь, кнопка ниже."];
   const o = r.order, p = r.purse; if (!r.address) return ["НЕТ ТРОБОТА", "Создай ему кошелёк ниже: он появится здесь."]; if (r.back) return ["ОТПРАВЛЯЕТ МОНЕТЫ ТЕБЕ", "Ждёт, когда сеть покажет их на твоём кошельке."]; if (o && ["signing", "sent", "lost"].includes(o.state)) return ["МЕНЯЕТ ПРЯМО СЕЙЧАС", `Отдаёт ${big(o.give)} ${o.from}, ждёт около ${big(o.get)} ${o.to}.`];
   if (p && !(r.worth > 0.05)) return ["ПУСТОЙ", "Дай ему монеты ниже, кнопка ПОПОЛНИТЬ."]; if (!r.on) return ["СТОИТ", (r.note && !/вернулись|проверен/.test(r.note) ? r.note + ". " : "") + "Монеты лежат у него, но он не торгует. Нажми СТАРТ."];
   const pl = r.plan, say = [pl?.up && `вырастет до ${num(pl.up.ratio, 1)}`, pl?.down && `упадёт до ${num(pl.down.ratio, 1)}`].filter(Boolean); return ["РАБОТАЕТ, ЖДЁТ СВОЕЙ ЦЕНЫ", (/лежат как надо/.test(r.note || "") || !r.note ? `Монеты разложены как надо.${say.length ? " Начнёт менять, когда POLIS " + say.join(" или ") + "." : ""}` : r.note + ".") + ` Смотрел рынок ${ago(Date.now() - r.looked)} назад, всего ${num(r.looks, 0)} раз.`];

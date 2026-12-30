@@ -90,7 +90,7 @@ function sides() { const g = GROUP[place]; lastOf[g] = place; each("[data-place]
 function draw(s) {
   if (s.place !== place) return;
   // On the site the real desk is shown only while the home Trobot answers: see site/bridge.js.
-  window.trobotHome?.card(s.away ? place : null, s.away, place); if (s.away) { last = { place, closed: true }; document.body.classList.remove("real", "off", "closed"); document.body.classList.add("sol"); $("sol").hidden = true; sides(); return; }
+  window.trobotHome?.card(s.away ? place : null, s.away); window.trobotHome?.strip(place === "solana" ? s : null); if (s.away) { last = { place, closed: true }; document.body.classList.remove("real", "off", "closed"); document.body.classList.add("sol"); $("sol").hidden = true; sides(); return; }
   document.body.classList.toggle("sol", place === "solana"); $("sol").hidden = place !== "solana";
   if (place === "solana") { last = { place, closed: true }; document.body.classList.remove("real", "off", "closed"); sides(); drawSolana(s); return; }
   last = s; document.body.classList.toggle("real", place === "real"); document.body.classList.toggle("closed", !!s.closed);
