@@ -98,3 +98,4 @@ header .plate:first-child{gap:5px}header .plate:first-child .key{flex:1 1 auto;p
 #homeWhere{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 12px}#homeWhere[hidden]{display:none}#homeWhere .key{width:auto;flex:0 0 auto;padding:12px 18px}#homeWhere p{flex:1 1 320px;min-width:0;margin:0;color:#e6f5ea;font-size:15px;line-height:1.5}
 @media(max-width:1000px){#homeWhere{order:-1;padding:0 6px}}
 #homeWhere form{display:flex;flex-wrap:wrap;gap:10px}#homeWhere input{width:18em}.skyForm{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;margin:14px 0}.skyForm label{display:block;color:#f3ead0;font-size:16px}.skyForm input{display:block;width:16em;margin-top:6px;padding:10px}
+.whale{display:block;margin:0 auto 2px}
