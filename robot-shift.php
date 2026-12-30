@@ -15,13 +15,15 @@ final class WYA_Robot_Shift {
         register_rest_route('trobot/v1', '/shift', ['methods' => 'POST', 'callback' => [self::class, 'run'], 'permission_callback' => [self::class, 'signed']]);
     }
     public static function signed(WP_REST_Request $r) {
-        $why = self::check((string) $r->get_header('x_trobot_pass'), self::keys(), time());
+        $why = self::check((string) $r->get_header('x_trobot_pass'), self::keys(), time(), self::clock());
         return $why === '' ? true : new WP_Error('trobot_shift', 'Не та дверь: ' . $why, ['status' => 403]);
     }
     private static function keys(): array {
         $k = get_option('wya_robot_keys'); if (is_array($k) && $k) return $k;
         $x = json_decode((string) file_get_contents(WYA_MENU_PATH . 'robot/github-keys.json'), true); return is_array($x['keys'] ?? null) ? $x['keys'] : [];
     }
+    /** Открытая половина ключа будильника на Render; тайная придумана там же и никому не показана. Пусто: будильника нет. */
+    private static function clock(): string { $x = json_decode((string) @file_get_contents(WYA_MENU_PATH . 'robot/clock-key.json'), true); return is_string($x['x'] ?? null) ? $x['x'] : ''; }
     private static function raw(string $s): string { return (string) base64_decode(strtr($s, '-_', '+/') . str_repeat('=', (4 - strlen($s) % 4) % 4), true); }
     private static function der(int $tag, string $s): string { $n = strlen($s); $l = $n < 128 ? chr($n) : (static function ($n) { $b = ltrim(pack('N', $n), "\0"); return chr(128 | strlen($b)) . $b; })($n); return chr($tag) . $l . $s; }
     /** Открытый ключ RSA из двух чисел, как его печатает GitHub. */
@@ -32,9 +34,16 @@ final class WYA_Robot_Shift {
         return "-----BEGIN PUBLIC KEY-----\n" . chunk_split(base64_encode($s), 64, "\n") . "-----END PUBLIC KEY-----\n";
     }
     /** Пустая строка, если пропуск настоящий; иначе почему нет. */
-    public static function check(string $jwt, array $keys, int $now): string {
+    public static function check(string $jwt, array $keys, int $now, string $clock = ''): string {
         $p = explode('.', $jwt); if (count($p) !== 3 || strlen($jwt) > 8000) return 'нет пропуска';
-        $h = json_decode(self::raw($p[0]), true); $c = json_decode(self::raw($p[1]), true); if (!is_array($h) || !is_array($c) || ($h['alg'] ?? '') !== 'RS256') return 'пропуск не читается';
+        $h = json_decode(self::raw($p[0]), true); $c = json_decode(self::raw($p[1]), true); if (!is_array($h) || !is_array($c)) return 'пропуск не читается';
+        if (($h['alg'] ?? '') === 'EdDSA' && ($h['kid'] ?? '') === 'render') {
+            $open = self::raw($clock); $sig = self::raw($p[2]); if ($clock === '' || strlen($open) !== 32 || strlen($sig) !== 64 || !function_exists('sodium_crypto_sign_verify_detached')) return 'незнакомая подпись';
+            if (!sodium_crypto_sign_verify_detached($sig, $p[0] . '.' . $p[1], $open)) return 'подпись не сошлась';
+            if (($c['iss'] ?? '') !== 'trobot-render' || ($c['aud'] ?? '') !== home_url('/trobot/')) return 'пропуск выписан не для этого';
+            $exp = (int) ($c['exp'] ?? 0); return $exp < $now - 30 || $exp > $now + 600 || (int) ($c['nbf'] ?? 0) > $now + 120 ? 'пропуск просрочен' : '';
+        }
+        if (($h['alg'] ?? '') !== 'RS256') return 'пропуск не читается';
         $key = null; foreach ($keys as $k) if (is_array($k) && ($k['kid'] ?? null) === ($h['kid'] ?? '')) $key = $k; if (!$key || !($pem = self::pem($key))) return 'незнакомая подпись';
         if (openssl_verify($p[0] . '.' . $p[1], self::raw($p[2]), $pem, OPENSSL_ALGO_SHA256) !== 1) return 'подпись не сошлась';
         if (($c['iss'] ?? '') !== self::ISS || ($c['aud'] ?? '') !== home_url('/trobot/') || ($c['repository'] ?? '') !== self::REPO || ($c['job_workflow_ref'] ?? '') !== self::FLOW) return 'пропуск выписан не для этого';
