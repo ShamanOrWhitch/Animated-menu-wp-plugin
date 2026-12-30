@@ -22,7 +22,7 @@ const HINT = {
 /* One switch for the side (the owner, 29.12.2026: "the autopilot is both, and UP is exactly this one, only up"). There were two of them, and the lower one
    forbade every short under the word AUTOPILOT. For the pair the words mean other things: which of the two tokens grows. */
 const pairOf = (c) => c.symbol === "POLISATLAS", wayOf = (c) => c.mode !== "auto" || pairOf(c) || c.longs && c.shorts ? c.mode : c.longs ? "up" : "down", sided = (v) => v === "auto" || v === "up" || v === "down" ? { mode: "auto", longs: v !== "down", shorts: v !== "up" } : { mode: v };
-let last = null, touched = false, place = "online"; try { place = ["offline", "real", "solana"].find((x) => x === localStorage.getItem("trobot-place")) || "online"; } catch { /* no memory, no matter */ }
+let last = null, touched = false, place = "online"; try { if (["#real", "#solana", "#offline", "#online"].includes(location.hash)) localStorage.setItem("trobot-place", location.hash.slice(1)); place = ["offline", "real", "solana"].find((x) => x === localStorage.getItem("trobot-place")) || "online"; } catch { /* no memory, no matter */ }
 // Text from the exchange goes in as text only; a line is a list of [text, tag].
 function show(el, lines) { const f = document.createDocumentFragment(); lines.forEach((l, i) => { if (i) f.append("\n"); (Array.isArray(l) ? l : [l]).forEach((p) => { if (Array.isArray(p)) { const n = document.createElement(p[1]); n.textContent = p[0]; f.append(n); } else f.append(p); }); }); el.replaceChildren(f); }
 /* How a deal ends (the owner, 29.12.2026: "у бота очень короткие стопы, и они никак не выключаются"): most of them end not at the stop, but
@@ -95,7 +95,7 @@ function draw(s) {
   last = s; document.body.classList.toggle("real", place === "real"); document.body.classList.toggle("closed", !!s.closed);
   $("badge").textContent = place !== "real" ? "УЧЕБНЫЕ ДЕНЬГИ" : s.closed ? "НУЖЕН ВХОД" : { live: "НАСТОЯЩИЕ ДЕНЬГИ", demo: "ДЕМО-СЧЁТ БИРЖИ", testnet: "ТЕСТОВАЯ БИРЖА" }[s.net];
   if (s.closed) {
-    document.body.classList.remove("off"); $("time").hidden = true; $("desert").hidden = true; sides();
+    document.body.classList.remove("off", "couple"); $("time").hidden = true; $("desert").hidden = true; sides();
     for (const id of ["top", "mode", "net", "account", "orders", "fills", "hint", "lamps"]) $(id).textContent = ""; $("basket").replaceChildren(); $("now").textContent = s.vault.open ? "Введи ключ биржи в разделе «Вход и биржа»." : "Биржа заперта. Войди в разделе «Вход и биржа»."; closedChart($("now").textContent); return;
   }
   if (s.couple?.dollars) Object.assign(s.account, { funds: s.couple.dollars, begun: s.couple.dollars, equity: s.couple.now, bot: s.couple.now, box: 0 }); else if (s.couple) Object.assign(s.account, { funds: s.couple.put, begun: s.couple.put, equity: s.couple.put, bot: s.couple.put, box: 0 });
@@ -256,20 +256,22 @@ async function load() { try { const fresh = await fetch("/api/" + place, place =
 
 /* The door: login and password of this computer, behind them the key of the test exchange. */
 let door = null, sure = false;
-function drawDoor(d) {
+// Its own name: swap.js has a door too, the one of the cabinet, and from 27.12 to 30.12.2026 that one stood in place of this: the password was right, and the page asked for it again.
+function drawVault(d) {
+  $("steps").replaceChildren(...["Войди", "Вставь ключ API", "Смотри счёт и сделки"].map((t, i) => { const at = !d.made || !d.open ? 0 : d.key ? 2 : 1, e = document.createElement("li"); e.textContent = (i < at ? "✓ " : i + 1 + ". ") + t; e.className = i === at ? "now" : i < at ? "done" : ""; return e; }));
   door = d; const step = !d.made ? "new" : !d.open ? "out" : d.key ? "ready" : "key", f = $("door").elements;
   each("#door [data-for]", (el) => { const w = el.dataset.for; el.hidden = !(w === step || (w === "out" && step === "new") || (w === "in" && (step === "ready" || step === "key")) || (w === "lost" && step === "out")); });
   $("drop").hidden = step !== "ready"; f.login.value ||= d.login || ""; f.password.autocomplete = step === "new" ? "new-password" : "current-password";
   $("doorGo").textContent = { new: "СОЗДАТЬ ВХОД", out: "ВОЙТИ", key: "ПРОВЕРИТЬ И ЗАПОМНИТЬ", ready: "ОБНОВИТЬ СЧЁТ" }[step];
-  $("doorText").textContent = { new: "Придумай логин и пароль. Они нужны, чтобы запереть ключ биржи на этом компьютере. Учебные деньги работают и без входа.", out: "Ключ биржи заперт. Введи логин и пароль.",
-    key: "Вход открыт. Подойдёт ключ твоего счёта Bybit или его Demo Trading, бот сам поймёт какой. Права: чтение и запись, «Контракты» — ордера и позиции. Вывод не включай, такой ключ не приму.",
+  $("doorText").textContent = { new: "Придумай логин и пароль. Они нужны, чтобы запереть ключ биржи на этом компьютере. Учебные деньги работают и без входа.", out: "Это вход на биржу, он отдельный от кабинета POLIS/ATLAS. Введи логин и пароль, которые придумал здесь.",
+    key: "Пароль верный. Теперь ключ биржи Bybit: на сайте Bybit открой профиль → API → Создать ключ. Права: чтение и запись, «Контракты» — ордера и позиции. Вывод денег не включай, такой ключ не приму. Скопируй сюда API Key и API Secret. Подойдёт и ключ от Demo Trading.",
     ready: d.key && `${{ live: "Настоящий счёт", demo: "Демо-счёт", testnet: "Тестовая биржа" }[d.key.net]}, ключ …${d.key.tail}. ` + (d.balance ? `На счёте ${num(d.balance.equity)} USD. ` + (d.rights?.trade ? "Торговать этим ключом можно." : "Ключ только для чтения.") + " Режим БИРЖА вверху слева." : d.error || "") }[step];
 }
 async function knock(body) {
   $("doorGo").disabled = true; $("doorMsg").textContent = "Секунду…";
   try {
     const r = await fetch("/api/vault", { method: "POST", headers: { "content-type": "application/json", "x-trobot": token }, body: JSON.stringify(body) }), j = await r.json();
-    $("doorMsg").textContent = r.ok ? "" : j.error; if (r.ok && body.do === "key") { place = "real"; try { localStorage.setItem("trobot-place", place); } catch { /* no memory, no matter */ } } if (r.ok) { touched = false; for (const n of ["password", "again", "key", "secret"]) $("door").elements[n].value = ""; drawDoor(j); }
+    $("doorMsg").textContent = r.ok ? "" : j.error; if (r.ok && body.do === "key") { place = "real"; try { localStorage.setItem("trobot-place", place); } catch { /* no memory, no matter */ } } if (r.ok) { touched = false; for (const n of ["password", "again", "key", "secret"]) $("door").elements[n].value = ""; drawVault(j); load(); }
   } catch { $("doorMsg").textContent = "Бот не отвечает"; } finally { $("doorGo").disabled = false; }
 }
 $("door").onsubmit = (e) => {
@@ -282,4 +284,4 @@ $("door").onsubmit = (e) => {
 $("lock").onclick = () => knock({ do: "lock" });
 $("drop").onclick = () => knock({ do: "drop" });
 $("lost").onclick = () => { if (!sure) { sure = true; $("lost").textContent = "СТЕРЕТЬ ВХОД И КЛЮЧ?"; setTimeout(() => { sure = false; $("lost").textContent = "ЗАБЫЛ ПАРОЛЬ"; }, 5000); return; } sure = false; $("lost").textContent = "ЗАБЫЛ ПАРОЛЬ"; $("door").elements.login.value = ""; knock({ do: "forget" }); };
-fetch("/api/vault").then((r) => r.json()).then(drawDoor).catch(() => {});
+fetch("/api/vault").then((r) => r.json()).then(drawVault).catch(() => {});
