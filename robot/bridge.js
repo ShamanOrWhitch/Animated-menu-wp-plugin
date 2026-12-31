@@ -11,7 +11,15 @@ const HOME = "http://localhost:8377", CLOUD = "https://trobot-clock.onrender.com
 const out = window.fetch.bind(window), KEY = "trobot-pass"; let pass = null, asking = null, proven = false; try { pass = localStorage.getItem(KEY); } catch { /* no memory: then by the window */ } if (pass) state = "opening";
 const recall = (k) => { try { return localStorage.getItem(k); } catch { return null; } }, learn = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* for this page only */ } };
 let ticket = recall("trobot-cloud-pass"), lives = recall("trobot-lives") === "server", sky = "enter", entering = "", asked1 = 0, stale = null;
-const CLOUDY = /^\/api\/(solana|pair)/;
+const CLOUDY = /^\/api\/(solana|pair)/, TRADE = /^\/api\/(real$|(chart|flow)-real)/;
+/* The exchange lives at the server too (the owner, 31.12.2026: "everything must open there, only there"). The page asks several times a second, as it does at home; the server
+   is far and small, so one answer serves for a while and one question is never asked twice at once. */
+const fresh = new Map(), HOLD = (path) => path === "/api/real" ? 1500 : path.startsWith("/api/flow") ? 1300 : 6000;
+async function trade(path, body) {
+  if (body) { fresh.clear(); const r = await cloud(path, body); if (r.status === 200) fresh.set(path, { at: Date.now(), r }); return r; }
+  const k = fresh.get(path); if (k?.wait) return k.wait; if (k && Date.now() - k.at < HOLD(path)) return k.r; const wait = cloud(path).finally(() => { if (fresh.get(path)?.wait === wait) fresh.delete(path); }); fresh.set(path, { wait }); const r = await wait;
+  if (path === "/api/real" && r.status === 200 && r.body.closed && !r.body.away) return away(path, "move"); if (r.status === 200 && !r.body.away) fresh.set(path, { at: Date.now(), r }); return r;
+}
 /** Does the real one live at the server? Asked once in a while; when the server is silent, what was known last stands. */
 async function find() { if (lives || Date.now() - asked1 < 60000) return lives; asked1 = Date.now(); try { const x = await (await out(CLOUD + "/trobot-watch", { signal: AbortSignal.timeout(6000) })).json(); if (x.robot?.owned) { lives = true; learn("trobot-lives", "server"); } } catch { /* asked again in a minute */ } return lives; }
 /** The Trobot at the server. It may have to wake up; nothing is asked of the owner's computer. */
@@ -45,6 +53,7 @@ addEventListener("message", (e) => { if (e.origin !== HOME || !e.source) return;
 const away = (path, why) => ({ status: 200, body: path.startsWith("/api/solana") ? { place: "solana", away: why } : path === "/api/real" ? { place: "real", closed: true, away: why, vault: { open: false } } : { error: "Тробот не подключён" } });
 /** The answer of the home Trobot to what its page asks, or the word why there is none. */
 async function get(path, options) {
+  if (TRADE.test(path) && await find()) return trade(path, options?.method === "POST" ? JSON.parse(options.body) : undefined);
   if (CLOUDY.test(path) && await find()) return cloud(path, options?.method === "POST" ? JSON.parse(options.body) : undefined);
   if (pass) { if (options?.method === "POST" && path !== "/api/solana") return { status: 400, body: { error: "Биржей управляют в программе на твоём компьютере" } }; return direct(path, options?.method === "POST" ? JSON.parse(options.body) : undefined); }
   if (!alive()) { if (state !== "opening" || Date.now() - clock > 9000) state = state === "none" ? "none" : "lost"; return away(path, state); }
@@ -65,22 +74,24 @@ const SAY = {
 let drawn = "";
 /** The card that stands in place of the real desk until the Trobot answers. */
 function card(place, why) {
-  if (place === "solana" && lives) return skyCard(why);
+  if (lives && (place === "solana" || place === "real" && why !== "move")) return skyCard(why, place);
   const box = $("homeDoor"); if (!box) return; box.hidden = !place; const key = place + why; if (!place || key === drawn) { if (!place) drawn = ""; return; } drawn = key;
   const make = (tag, text, name) => { const e = document.createElement(tag); if (text) e.textContent = text; if (name) e.className = name; return e; }, real = place === "real", out = [make("h2", real ? "БИРЖА · НАСТОЯЩИЕ СДЕЛКИ" : "МОИ POLIS ⇄ ATLAS · НАСТОЯЩИЕ МОНЕТЫ")];
   out.push(make("p", real ? "Здесь твой счёт на бирже: сделки, ордера и график. Учебные роботы живут в ОФЛАЙН." : "Здесь твой настоящий робот: сколько ты внёс, сколько сейчас, каждый обмен, история и позиции Orca. Учебные роботы живут в ОФЛАЙН."));
   const go = make("button", why === "none" ? "ПОДКЛЮЧИТЬ МОЕГО ТРОБОТА" : "ПОДКЛЮЧИТЬ ЕЩЁ РАЗ", "key big"); go.type = "button"; go.onclick = () => { if (pass && why !== "none") { proven = false; state = "opening"; card(place, "opening"); return; } const x = (screen.availLeft || 0) + screen.availWidth - 440, y = (screen.availTop || 0) + screen.availHeight - 420; win = null; window.open(HOME + "/pult", "trobot-pult", `popup,width=420,height=360,left=${Math.max(0, x)},top=${Math.max(0, y)}`); state = "opening"; clock = Date.now(); old = 0; card(place, "opening"); };
-  if (why === "key") { const a = make("a", "ВВЕСТИ КЛЮЧ API В ПРОГРАММЕ", "key big"); a.href = HOME + "/#real"; a.target = "_blank"; a.rel = "noopener"; out.push(a, make("p", "Откроется твой Тробот на этом компьютере: там БИРЖА, раздел «Вход и биржа». Ключ останется у тебя, сайт его не увидит. Вернись сюда, и сделки появятся сами.")); } else out.push(go);
+  if (why === "move") { const a = make("a", "ОТКРЫТЬ ТРОБОТА НА КОМПЬЮТЕРЕ", "key big"); a.href = HOME + "/#real"; a.target = "_blank"; a.rel = "noopener"; out.push(a, make("p", "Биржа работает на сервере, но ключа там ещё нет. В Троботе на компьютере войди в «Вход и биржа» и нажми «ПЕРЕНЕСТИ». Ключ уедет запертым прямо на сервер, эта страница его не увидит. Потом управляй биржей здесь.")); box.replaceChildren(...out); return; } else if (why === "key") { const a = make("a", "ВВЕСТИ КЛЮЧ API В ПРОГРАММЕ", "key big"); a.href = HOME + "/#real"; a.target = "_blank"; a.rel = "noopener"; out.push(a, make("p", "Откроется твой Тробот на этом компьютере: там БИРЖА, раздел «Вход и биржа». Ключ останется у тебя, сайт его не увидит. Вернись сюда, и сделки появятся сами.")); } else out.push(go);
   if (SAY[why]) { const p = make("p", SAY[why], "say"); p.setAttribute("role", "status"); out.push(p); }
   out.push(make("p", "Робот с настоящими монетами работает на твоём компьютере, и ключи остаются там. Закроешь эту страницу, он продолжит.", "small")); box.replaceChildren(...out);
 }
-function skyCard(why) {
-  const box = $("homeDoor"); if (!box) return; box.hidden = false; const key = "cloud" + why + entering; if (key === drawn) return; drawn = key; const make = (tag, text, name) => { const e = document.createElement(tag); e.textContent = text; if (name) e.className = name; return e; }, list = [make("h2", "МОИ POLIS ⇄ ATLAS · НАСТОЯЩИЕ МОНЕТЫ")];
+let skyPlace = "solana";
+function skyCard(why, place) {
+  if (place) skyPlace = place; const trades = skyPlace === "real";
+  const box = $("homeDoor"); if (!box) return; box.hidden = false; const key = "cloud" + skyPlace + why + entering; if (key === drawn) return; drawn = key; const make = (tag, text, name) => { const e = document.createElement(tag); e.textContent = text; if (name) e.className = name; return e; }, list = [make("h2", trades ? "БИРЖА · НАСТОЯЩИЕ СДЕЛКИ" : "МОИ POLIS ⇄ ATLAS · НАСТОЯЩИЕ МОНЕТЫ")];
   if (why === "enter") {
     list.push(make("p", "Твой Тробот работает на сервере: компьютер и свет ему не нужны. Вход тот же, что был дома.")); const was = [...box.querySelectorAll("input")].map((x) => x.value), form = make("form", "", "skyForm"), field = (label, type, name, auto) => { const l = make("label", label), i = document.createElement("input"); i.type = type; i.name = name; i.autocomplete = auto; l.append(i); return [l, i]; }, [l1, name] = field("Логин", "text", "name", "username"), [l2, word] = field("Пароль", "password", "password", "current-password"), go = make("button", "ВОЙТИ", "key big"); [name.value, word.value] = [was[0] || "", was[1] || ""];
-    form.append(l1, l2, go); form.onsubmit = (e) => { e.preventDefault(); enter({ name: name.value, password: word.value }); }; const sign = make("button", "ИЛИ ПОДПИСЬЮ В PHANTOM", "key"); sign.type = "button"; sign.onclick = () => enter(); list.push(form, sign); if (!window.trobotPhantom?.ready()) { const a = make("a", "ОТКРЫТЬ В ПРИЛОЖЕНИИ PHANTOM (ТЕЛЕФОН)", "key"); a.href = "https://phantom.app/ul/browse/" + encodeURIComponent(location.origin + location.pathname + "#solana") + "?ref=" + encodeURIComponent(location.origin); list.push(a); }
+    form.append(l1, l2, go); form.onsubmit = (e) => { e.preventDefault(); enter({ name: name.value, password: word.value }); }; const sign = make("button", "ИЛИ ПОДПИСЬЮ В PHANTOM", "key"); sign.type = "button"; sign.onclick = () => enter(); list.push(form); if (!trades) list.push(sign); if (!trades && !window.trobotPhantom?.ready()) { const a = make("a", "ОТКРЫТЬ В ПРИЛОЖЕНИИ PHANTOM (ТЕЛЕФОН)", "key"); a.href = "https://phantom.app/ul/browse/" + encodeURIComponent(location.origin + location.pathname + "#solana") + "?ref=" + encodeURIComponent(location.origin); list.push(a); }
   }
-  const say = entering || (why === "wakes" ? "Сервер просыпается, это до минуты. Страница подключится сама, монеты на месте." : why === "opening" ? "Вошёл. Подключаюсь…" : ""); if (say) { const p = make("p", say, "say"); p.setAttribute("role", "status"); list.push(p); } if (why === "enter") list.push(make("p", "Подпись ничего не переводит и ничего не стоит: она только показывает, что кошелёк твой.", "small")); box.replaceChildren(...list);
+  const say = entering || (why === "wakes" ? "Сервер просыпается, это до минуты. Страница подключится сама, монеты на месте." : why === "opening" ? "Вошёл. Подключаюсь…" : ""); if (say) { const p = make("p", say, "say"); p.setAttribute("role", "status"); list.push(p); } if (why === "enter" && !trades) list.push(make("p", "Подпись ничего не переводит и ничего не стоит: она только показывает, что кошелёк твой.", "small")); box.replaceChildren(...list);
 }
 /** A login without a password was good at home; to come in from anywhere it needs one. */
 async function word(fresh) { const r = await out(CLOUD + "/site", { method: "POST", headers: { "content-type": "application/json", "x-pass": ticket }, body: JSON.stringify({ enter: "password", fresh }) }), b = await r.json(); if (!r.ok) throw Error(b.error); }

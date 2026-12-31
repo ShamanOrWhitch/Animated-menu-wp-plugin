@@ -4,7 +4,7 @@
 /* How the picture looks is everybody's own affair (the owner, 29.12.2026: "some panel of settings, so that each one presses for himself"). */
 const LOOKS = { price: ["right", "left"], words: ["left", "right", "off"], sky: ["on", "off"], grid: ["on", "off"], timer: ["on", "off"], trades: ["on", "off"] };
 const Chart = { look: { price: "right", words: "left", sky: "on", grid: "on", timer: "on", trades: "on" }, rule: null, sc: 74, fit: true, aim: true, v: null, flip: false, tf: 60, parts: { ma: true, marks: true, figs: true, vol: true, rsi: true, cmo: false, walls: true, flow: true, cells: false, poc: true }, step: 1, count: 120, off: 0, data: null, flow: null, state: null, at: null, busy: false, error: "" };
-try { const k = JSON.parse(localStorage.getItem("trobot-chart")); if (k) { if ([1, 5, 15, 60, 240, 720, 1440, 10080, 43200, 525600].includes(k.tf)) Chart.tf = k.tf; if ([1, 5, 10, 50].includes(k.step)) Chart.step = k.step; Chart.flip = k.flip === true; for (const n in LOOKS) if (LOOKS[n].includes(k.look?.[n])) Chart.look[n] = k.look[n]; for (const p in Chart.parts) if (typeof k.parts?.[p] === "boolean") Chart.parts[p] = k.parts[p]; } } catch { /* the first time */ }
+try { const k = JSON.parse(localStorage.getItem("trobot-chart")); if (k) { if ([1, 5, 15, 60, 240, 720, 1440, 10080, 43200, 525600].includes(k.tf)) Chart.tf = k.tf; if ([0, 1, 5, 10, 25, 50].includes(k.step)) Chart.step = k.step; Chart.flip = k.flip === true; for (const n in LOOKS) if (LOOKS[n].includes(k.look?.[n])) Chart.look[n] = k.look[n]; for (const p in Chart.parts) if (typeof k.parts?.[p] === "boolean") Chart.parts[p] = k.parts[p]; } } catch { /* the first time */ }
 // rise, fall: the candles, violet and gold as the owner wants them; up, down: good and bad everywhere else.
 const COLOR = { rise: "#a866ff", fall: "#ffc62e", sell: "#ff5a36", up: "#3dff7c", down: "#ff5a36", grid: "#12302f", text: "#8fb8a8", bright: "#e8dfae", ma: "#6ff0c0", slow: "#5cc8ff", back: "#061014" };
 const MONTH = ["янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
@@ -17,6 +17,19 @@ function rounds(hi, lo, n) { const out = [], one = (hi - lo) / Math.max(1, n); i
 const goalsOf = (o) => o?.outs?.length ? [...o.outs] : o?.goal ? [o.goal] : [];
 const ratioOf = (o) => { const st = o.trail ?? o.stop; return st && o.goal ? { ...o, ratio: Math.abs(Math.log(o.goal / o.avg)) / Math.max(1e-6, Math.abs(Math.log(st / o.avg))) } : o; };
 function moved(o) { const q = Chart.pull; if (!o || !q) return o; if (q.kind === "stop") return ratioOf({ ...o, stop: q.p, trail: null, hand: true }); const l = goalsOf(o); l[q.i] = q.p; l.sort((x, y) => (x - y) * o.up); return ratioOf({ ...o, outs: l, goal: l.at(-1), hand: true }); }
+/* The steps of the entry: the prices of the owner, by the field or by a press in the book. They belong to a deal that has not begun. */
+async function setAdds(list) {
+  const o = Chart.data?.out, s = last, sym = s?.config.symbol; if (!sym) return; if (!s.config.rule || !o) { $("msg").textContent = "Сначала включи «ЦЕЛЬ И СТОПЫ: свои»"; return; } if (s.position) { $("msg").textContent = "Сделка уже открыта. Ступеньки ставятся до входа"; return; }
+  const have = { ...s.config, ...draft }.lines, was = have?.[sym], cur = was && was.up === o.up && !was.since ? { ...was } : { up: o.up, stop: null, goals: [] }; if (list.length) cur.adds = list; else delete cur.adds; const all = { ...have, [sym]: { ...cur, t: s.now ?? Date.now(), since: null } };
+  if (draft) return turn({ lines: all }); await set({ lines: all }); await fetchChart(true);
+}
+/* A price is chosen in the book: on the way to the stop it is a step of the entry, on the way we go it is a goal. The same price once more takes it off. */
+async function pickPrice(p) {
+  const o = Chart.data?.out, s = last; if (!o || !s) return; if (s.config.running) { $("msg").textContent = "Робот работает. Чтобы ставить цены щелчком, нажми ПАУЗА до входа в сделку"; return; } if (s.position) return setAdds([]);
+  const near = (x) => Math.abs(x / p - 1) < 0.0004, mine = s.config.lines?.[s.config.symbol], adds = mine?.adds || [], goals = mine?.goals || [];
+  if ((s.price - p) * o.up > 0) { if ((o.stop && (p - o.stop) * o.up <= 0)) { $("msg").textContent = "Эта цена за стопом"; return; } return setAdds(adds.some(near) ? adds.filter((x) => !near(x)) : [...adds, p]); }
+  await setLines({ goals: () => goals.some(near) ? goals.filter((x) => !near(x)) : [...goals, p].sort((x, y) => (x - y) * o.up) });
+}
 async function setLines(change) {
   const o = Chart.data?.out, s = last, sym = s?.config.symbol; if (!o || !sym) return; const since = o.held ? o.since0 : null, have = { ...s.config, ...draft }.lines, was = have?.[sym], cur = was && was.up === o.up && (was.since || null) === since ? { ...was, goals: [...was.goals] } : { up: o.up, stop: null, goals: [] };
   if (!cur.goals.length && (o.held || change.goals)) cur.goals = goalsOf(o); if (change.stop) cur.stop = change.stop; if (change.goals) cur.goals = change.goals(cur.goals); const all = { ...have }; if (change.off) delete all[sym]; else all[sym] = { ...cur, t: s.now ?? Date.now(), since }; if (draft) return turn({ lines: all }); await set({ lines: all }); await fetchChart(true);   // while a slider waits for ПРИМЕНИТЬ, the lines wait with it
@@ -63,7 +76,7 @@ function paintChart(s) {
      words about stops and goals on the left, so that every little candle is seen"). */
   const low = ["rsi", "cmo"].filter((p) => Chart.parts[p]), band = Math.min(96, Math.round(H * 0.17)), bottom = H - 22 - low.length * band, o = Chart.parts.marks && moved(d.out) || null, deal = !!o && Chart.off < 1 && !(o.waits && !o.held), said = Chart.look.words !== "off", one = said && Chart.look.words === Chart.look.price,
     // On one side with the prices the words lie on the very scale, in one column, as on any exchange; not in a second one behind it.
-    ahead = !one && (deal || d.lines || !off || s.orders.length) ? (W < 500 ? 70 : 130) : 0, col = one ? 0 : W < 500 ? 62 : 74, sc = one ? (W < 500 ? 84 : 108) : W < 500 ? 58 : 74, band2 = said ? col + ahead : 0, O = (Chart.look.price === "left" ? sc : 0) + (Chart.look.words === "left" ? band2 : 0), right = W - sc - band2,
+    ahead = !one && (deal || d.lines || !off || s.orders.length) ? (W < 500 ? 70 : 130) : 0, col = one ? 0 : s.place === "real" ? W < 500 ? 104 : 142 : W < 500 ? 62 : 74, sc = one ? (W < 500 ? 84 : 108) : W < 500 ? 58 : 74, band2 = said ? col + ahead : 0, O = (Chart.look.price === "left" ? sc : 0) + (Chart.look.words === "left" ? band2 : 0), right = W - sc - band2,
     // PX: where the prices stand; WS: the right edge of the band of words.
     PX = Chart.look.price === "left" ? -O : right, WS = Chart.look.words === "right" ? right + (Chart.look.price === "right" ? sc : 0) + band2 : 0, w = right / (ks.length + lead), X = (i) => i * w + w / 2, notes = []; g.translate(O, 0); Chart.left = O; Chart.wide = w; Chart.sc = sc; Chart.right = right;
   // The price scale is made by the candles; the bot's own lines may widen it a little, never squeeze them.
@@ -145,6 +158,13 @@ function paintChart(s) {
   }
   // The other goals, and the handles by which every line is taken.
   if (deal && s.place !== "real") { const l = goalsOf(o), st = o.trail ?? o.stop; l.slice(0, -1).forEach((p, i) => { line(p, "#3dff7c", "", [3, 3]); plates(p, "#3dff7c", "Ц" + (i + 1) + " " + price(p)); }); if (st) Chart.grips.push({ kind: "stop", y: y(st), p: st }); l.forEach((p, i) => Chart.grips.push({ kind: "goal", i, y: y(p), p })); for (const q of Chart.grips) if (q.y > 24 && q.y < bottom - 2) { const hot = Chart.pull && Chart.pull.kind === q.kind && (q.kind === "stop" || Math.abs(Chart.pull.p - q.p) < 1e-12); g.fillStyle = q.kind === "stop" ? "#ff5a36" : "#3dff7c"; g.fillRect(3, q.y - 6, 16, 12); g.fillStyle = "#061014"; for (const z of [-3, 0, 3]) g.fillRect(6, q.y + z - 0.5, 10, 1); if (hot) { g.strokeStyle = "#ffffff"; g.strokeRect(2.5, q.y - 6.5, 17, 13); } } }
+  /* Real money: every order that lies at the exchange stands on the picture with its sum; before the entry, what will be laid there. */
+  if (s.place === "real" && Chart.look.words !== "off") {
+    const sum = (q) => " · " + num(q.qty * q.price, 0) + "$", laid = s.orders.filter((q) => q.price), end = o?.held ? [o.goal, o.trail ?? o.stop] : [], shown = (p) => end.some((x) => x && Math.abs(x / p - 1) < 2e-4);
+    for (const q of laid) { const goal = /^TP/.test(q.role), step = /^A\d/.test(q.role), c = goal ? "#3dff7c" : step ? "#ffd166" : q.reduce ? "#ff5a36" : "#ffc14a", name = goal ? "цель " : step ? "вход " : q.role === "SL" ? "стоп " : q.reduce ? "выход " : "вход "; if (deal && said && shown(q.price)) continue; line(q.price, c, "", [6, 3]); plates(q.price, c, name + price(q.price) + sum(q)); }
+    if (s.position?.guard) { line(s.position.guard, "#ff9a6b", "", [2, 4]); plates(s.position.guard, "#ff9a6b", "запас " + price(s.position.guard)); }
+    if (deal && !o.held && !laid.length) { for (const p of (o.outs || []).slice(0, -1)) { line(p, "#3dff7c", "", [2, 6]); plates(p, "#3dff7c", "цель " + price(p)); } for (const p of o.adds || []) { line(p, "#ffd166", "", [2, 6]); plates(p, "#ffd166", "вход " + price(p)); } }
+  }
   if (deal && o.near && Chart.look.words !== "off") { line(o.near, "#ff9a6b", "", [6, 3]); plates(o.near, "#ff9a6b", "−" + Math.round((o.shed || 0) * 100) + "% " + price(o.near)); }   // the near stop: what it lets go
   // The other side of the same coin, when a long and a short stand at once: its entry, stop and goal, thinner.
   if (s.second && Chart.look.words !== "off") { const z = s.second, u = z.qty > 0 ? "▲" : "▼"; for (const [p, color, name] of [[z.avg, "#ffc14a", "ВХОД"], [z.stop, "#ff5a36", "СТОП"], [z.goal, "#3dff7c", "ЦЕЛЬ"]]) if (p > 0) { line(p, color, "", [2, 5]); plates(p, color, u + " " + name + " " + price(p)); } }
@@ -276,7 +296,7 @@ function watchWalls(old, { key, rows, best, usual, trades, now }) {
 function paintFlow() {
   const { g, W, H } = sized($("ladder")), f = Chart.flow, s = Chart.state;
   if (!f || !f.b.length || !f.a.length || f.symbol !== s.config.symbol) { g.fillStyle = COLOR.up; g.fillText("ЖДУ СТАКАН…", 12, 20); return; }
-  const tick = f.tick || f.a[1]?.[0] - f.a[0][0] || f.a[0][0] * 1e-4, step = tick * Chart.step, row = 15, mid = (f.b[0][0] + f.a[0][0]) / 2, half = Math.max(5, Math.floor((H * 0.62 - 44) / 2 / row)), n = places(tick);
+  const tick = f.tick || f.a[1]?.[0] - f.a[0][0] || f.a[0][0] * 1e-4, row = 15, mid = (f.b[0][0] + f.a[0][0]) / 2, half = Math.max(5, Math.floor((H * 0.74 - 44) / 2 / row)), n = places(tick), step = tick * (Chart.step || Math.max(1, Math.ceil(Math.max(f.a.at(-1)[0] - f.a[0][0], f.b[0][0] - f.b.at(-1)[0]) / tick / half))); drawBigs(f, tick, n);
   // Buyers are put down to the step under them, sellers up to the one above: the gap between them stays seen.
   const sum = (list, how) => { const m = new Map(); for (const [p, q] of list) { const k = how(p / step + (how === Math.floor ? 1e-6 : -1e-6)); m.set(k, (m.get(k) || 0) + p * q); } return m; };
   const B = sum(f.b, Math.floor), A = sum(f.a, Math.ceil), bought = new Map(), sold = new Map();
@@ -294,8 +314,8 @@ function paintFlow() {
     if (u + d) { g.fillStyle = "#1f9e52"; g.fillRect(x1 - 2 - wide, y + 1, wide * u / (u + d), row - 2); g.fillStyle = "#b8442c"; g.fillRect(x1 - 2 - wide + wide * u / (u + d), y + 1, wide * d / (u + d), row - 2); if (x1 > 60) { g.fillStyle = "#dfe8d3"; g.fillText(short(u + d), 3, m); } }
     g.fillStyle = ask ? wall ? "#d8401f" : "#6a2618" : wall ? "#1fbf5c" : "#145a32"; g.fillRect(x2, y + 1, Math.sqrt(q / big) * (W - x2 - 2), row - 2);
     g.fillStyle = ask ? "#ff9a80" : "#8dffb4"; g.fillText((k * step).toFixed(n), x1 + 6, m); if (q) { g.fillStyle = wall ? "#fff" : "#c8d8c8"; g.fillText(short(q), x2 + 4, m); }
-    const over = Chart.share && Chart.hover && Chart.hover >= y && Chart.hover < y + row; if (over) { g.strokeStyle = COLOR.bright; g.strokeRect(0.5, y + 0.5, W - 1, row - 1); }
-    const mine = s.orders.filter((o) => o.price && (ask ? Math.ceil(o.price / step - 1e-6) : Math.floor(o.price / step + 1e-6)) === k); Chart.rows.push({ y, row, ask, price: Number((k * step).toFixed(n)), hand: mine.filter((o) => o.hand) }); if (mine.length) { g.textAlign = "right"; g.fillStyle = COLOR.ma; g.fillText("◄ " + mine.map((o) => ({ TP: "цель", SL: "стоп" }[o.role] || o.role)).join(" "), W - 3, m); g.textAlign = "left"; }
+    const over = (Chart.share || s.place === "real") && Chart.hover && Chart.hover >= y && Chart.hover < y + row; if (over) { g.strokeStyle = COLOR.bright; g.strokeRect(0.5, y + 0.5, W - 1, row - 1); }
+    const mine = s.orders.filter((o) => o.price && (ask ? Math.ceil(o.price / step - 1e-6) : Math.floor(o.price / step + 1e-6)) === k); Chart.rows.push({ y, row, ask, price: Number((k * step).toFixed(n)), hand: mine.filter((o) => o.hand) }); const o2 = Chart.data?.symbol === f.symbol && !s.position && !s.orders.length ? Chart.data.out : null, here = (p) => p && (ask ? Math.ceil(p / step - 1e-6) : Math.floor(p / step + 1e-6)) === k, will = o2 ? (o2.adds || []).some(here) ? "ступенька" : (o2.outs || []).some(here) ? "цель" : here(o2.stop) ? "стоп" : "" : ""; if (will && !mine.length) { g.textAlign = "right"; g.fillStyle = "#ffd166"; g.fillText("◁ " + will, W - 3, m); g.textAlign = "left"; } if (mine.length) { g.textAlign = "right"; g.fillStyle = COLOR.ma; g.fillText("◄ " + [...new Set(mine.map(roleOf))].map((r) => { const k = mine.filter((q) => roleOf(q) === r).length; return k > 1 ? r + " ×" + k : r; }).join(", "), W - 3, m); g.textAlign = "left"; }
     // The news of a big order: a frame that fades, and a word. It does not blink.
     const news = Chart.big.news.get(k); if (news) { const color = news.kind === "fresh" ? COLOR.bright : news.kind === "eaten" ? "#ffffff" : COLOR.text; g.globalAlpha = Math.max(0.25, 1 - (now - news.at) / NEWS_MS); g.strokeStyle = color; g.lineWidth = 2; g.strokeRect(x2 + 1, y + 1, W - x2 - 2, row - 2); g.lineWidth = 1; if (!mine.length) { const text = NEWS[news.kind], wide = g.measureText(text).width + 6; g.fillStyle = COLOR.back; g.fillRect(W - wide - 3, y + 2, wide, row - 4); g.fillStyle = color; g.fillText(text, W - wide, m); } g.globalAlpha = 1; }
   });
@@ -307,15 +327,22 @@ function paintFlow() {
   for (const x of tape) { if (y > H - 6) break; if (x.v >= heavy) { g.fillStyle = x.b ? "#0e3b22" : "#3f160d"; g.fillRect(0, y - 7, W, 14); } g.fillStyle = COLOR.text; g.fillText(new Date(x.t).toLocaleTimeString("ru-RU"), 4, y); g.fillStyle = x.b ? COLOR.up : COLOR.down; g.fillText(x.p.toFixed(n), 68, y); g.textAlign = "right"; g.fillText(short(x.v) + " $", W - 4, y); g.textAlign = "left"; y += 14; }
 }
 
+const roleOf = (o) => /^TP/.test(o.role) ? "цель" : /^A\d/.test(o.role) ? "ступенька" : { SL: "стоп" }[o.role] || o.role;
+/* Where the most lies in the whole book, not only in the rows that are seen: three above, three below. A press takes the price. */
+function drawBigs(f, tick, n) {
+  const box = $("bigs"); if (!box) return; const now = Date.now(); if (now - (drawBigs.at || 0) < 1500) return; drawBigs.at = now;
+  const most = (list) => { const m = new Map(); for (const [p, q] of list) { const k = Math.round(p / tick / 5), x = m.get(k) || { sum: 0, top: 0, price: p }; x.sum += p * q; if (p * q > x.top) { x.top = p * q; x.price = p; } m.set(k, x); } return [...m.values()].sort((a, b) => b.sum - a.sum).slice(0, 3).sort((a, b) => b.price - a.price); };
+  const up = most(f.a), down = most(f.b), top = Math.max(1, ...up.concat(down).map((x) => x.sum)), money = (x) => x >= 1e6 ? num(x / 1e6, 1) + " млн" : num(x / 1e3, 0) + " тыс"; box.replaceChildren(...[...up.map((x) => [x, "ask"]), ...down.map((x) => [x, "bid"])].map(([x, side]) => { const b = document.createElement("button"); b.type = "button"; b.className = "big " + side; b.style.setProperty("--w", Math.round(x.sum / top * 100) + "%"); b.textContent = x.price.toFixed(n) + "  " + money(x.sum) + "$"; b.onclick = () => pickPrice(x.price); return b; }));
+}
 /* An order by hand: the sum is chosen first, then a price in the book is pressed. Without a sum a press does nothing. */
 function drawHand(s) {
-  const h = s.hand; $("hand").hidden = !h; if (!h) { Chart.share = null; return; } if (h.total < h.min) Chart.share = null;
+  const h = s.hand; $("hand").hidden = !h; if (!h) { Chart.share = null; $("ladder").style.cursor = s.place === "real" ? "pointer" : ""; return; } if (h.total < h.min) Chart.share = null;
   each("[data-share]", (b) => { const x = Number(b.dataset.share), on = Chart.share === x; b.textContent = x === 1 ? "ВСЁ" : num(Math.max(h.min, h.total * x), 0) + "$"; b.disabled = h.total < h.min; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
   $("ladder").style.cursor = Chart.share ? "pointer" : ""; const left = s.orders.filter((o) => o.hand).length;
   $("handText").textContent = h.total < h.min ? `На монету отдано ${num(h.total)} USDT, а наименьший ордер ${num(h.min, 0)}.` : Chart.share ? "Щёлкни цену: ниже рынка покупка, выше продажа. По своему ордеру: снять." : left ? "Чтобы снять ручной ордер, щёлкни по нему в стакане." : `Ордер рукой: выбери сумму. Свободно ${num(h.free)} USDT.`;
 }
 async function pressLadder(e) {
-  const el = $("ladder"), at = e.clientY - el.getBoundingClientRect().top - el.clientTop, r = Chart.rows?.find((x) => at >= x.y && at < x.y + x.row), h = last?.hand; if (!r || !h || Chart.flow?.symbol !== last.config.symbol) return;
+  const el = $("ladder"), at = e.clientY - el.getBoundingClientRect().top - el.clientTop, r = Chart.rows?.find((x) => at >= x.y && at < x.y + x.row), h = last?.hand; if (r && !h && last && Chart.flow?.symbol === last.config.symbol) return pickPrice(r.price); if (!r || !h || Chart.flow?.symbol !== last.config.symbol) return;
   if (r.hand.length) { for (const o of r.hand) await act({ do: "unhand", id: o.id }); return; }
   if (Chart.share) await act({ do: "hand", side: r.ask ? "Sell" : "Buy", price: r.price, share: Chart.share });
 }
