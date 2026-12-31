@@ -428,7 +428,7 @@ addEventListener("DOMContentLoaded", () => {
   $("last").onclick = () => { Chart.off = 0; again(); }; $("full").onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else $("screens").requestFullscreen?.().catch(() => {}); }; document.addEventListener("fullscreenchange", () => setTimeout(again, 60));
   const looks = () => each("[data-look]", (b) => { const [n, v] = b.dataset.look.split("="), on = Chart.look[n] === v; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); }); looks(); each("[data-look]", (b) => { b.onclick = () => { const [n, v] = b.dataset.look.split("="); Chart.look[n] = v; looks(); remember(); again(); }; });
   $("lookBack").onclick = () => { Object.assign(Chart.look, { price: "right", words: "left", sky: "on", grid: "on", timer: "on", trades: "on" }); looks(); remember(); again(); }; addEventListener("pointerdown", (e) => { if ($("look").open && !$("look").contains(e.target)) $("look").open = false; });
-  setInterval(() => { if (Chart.look.timer === "on" && place !== "offline" && !document.hidden) again(); }, 1000);
+  setInterval(() => { if (Chart.look.timer === "on" && place !== "offline" && !document.hidden) again(); }, window.TROBOT_APP ? 10000 : 1000);
   (async function loop() { await fetchChart(); setTimeout(loop, place === "offline" ? last?.config.running ? 400 : 1500 : 2000); })();
   (async function loop() { await fetchCells(); setTimeout(loop, Chart.cells?.left ? 500 : 2000); })();
   (async function loop() { await fetchFlow(); setTimeout(loop, Chart.flow?.wire ? 250 : 700); })();
