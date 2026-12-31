@@ -26,7 +26,7 @@ const Ticket = (() => {
   }
   /** What is given to the robot. */
   function patch(o, symbol, now) {
-    return { symbol, coins: symbol.replace(/USDT$/, ""), mode: "auto", longs: o.side > 0, shorts: o.side < 0, rule: true, enter: "average", ...(o.lever ? { lever: o.lever } : {}), ...(o.risk ? { maxLoss: o.risk } : {}), outof: Math.max(1, Math.min(6, o.goals.length)), ...(o.adds.length ? {} : { into: 4 }), lines: { [symbol]: { up: o.side, stop: o.stop, goals: o.goals, ...(o.adds.length ? { adds: o.adds } : {}), t: now, since: null } } };
+    return { symbol, coins: symbol.replace(/USDT$/, ""), mode: "auto", longs: o.side > 0, shorts: o.side < 0, rule: true, enter: "average", ...(o.lever ? { lever: o.lever } : {}), ...(o.risk ? { maxLoss: o.risk } : {}), outof: Math.max(1, Math.min(6, o.goals.length)), ...(o.adds.length ? {} : { into: 4 }), lines: { [symbol]: { up: o.side, stop: o.stop, goals: o.goals, ...(o.adds.length ? { adds: o.adds } : {}), once: true, t: now, since: null } } };
   }
   return { read, check, patch };
 })();
