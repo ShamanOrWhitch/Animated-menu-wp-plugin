@@ -302,15 +302,15 @@ async function load() { try { const fresh = await fetch("/api/" + place, place =
 (async function loop() { await load(); setTimeout(loop, place === "offline" && last?.config.running ? 300 : 1000); })();
 
 /* The door: login and password of this computer, behind them the key of the test exchange. */
-let door = null, sure = false;
+let door = null, sure = false, here = false;
 // Its own name: swap.js has a door too, the one of the cabinet, and from 27.12 to 30.12.2026 that one stood in place of this: the password was right, and the page asked for it again.
 function drawVault(d) {
   $("steps").replaceChildren(...["Войди", "Вставь ключ API", "Смотри счёт и сделки"].map((t, i) => { const at = !d.made || !d.open ? 0 : d.key ? 2 : 1, e = document.createElement("li"); e.textContent = (i < at ? "✓ " : i + 1 + ". ") + t; e.className = i === at ? "now" : i < at ? "done" : ""; return e; }));
-  door = d; $("goingSay").textContent = d.gone && !d.key ? "✓ БИРЖА НА СЕРВЕРЕ. Этот компьютер и свет ей не нужны. Открывай walkingyog.com/trobot → ОНЛАЙН → БИРЖА, логин и пароль от сайта." : d.going || ""; $("goingGo").hidden = !(d.gone && !d.key); const step = !d.made ? "new" : !d.open ? "out" : d.key ? "ready" : "key", f = $("door").elements;
+  door = d; $("goingSay").textContent = d.gone && !d.key ? "✓ БИРЖА НА СЕРВЕРЕ. Этот компьютер и свет ей не нужны. Открывай walkingyog.com/trobot → ОНЛАЙН → БИРЖА, вход тот же, что в кабинет POLIS/ATLAS, браузер его запомнит." : d.going || ""; $("goingGo").hidden = !(d.gone && !d.key); const step = d.gone && !d.key && !here ? "gone" : !d.made ? "new" : !d.open ? "out" : d.key ? "ready" : "key", f = $("door").elements;
   each("#door [data-for]", (el) => { const w = el.dataset.for; el.hidden = !(w === step || (w === "out" && step === "new") || (w === "in" && (step === "ready" || step === "key")) || (w === "lost" && step === "out")); });
   $("moveBox").hidden = !/не вышел/.test(d.going || "") || step !== "ready" || d.key?.net !== "live" || !!d.cloud; $("drop").hidden = step !== "ready"; f.login.value ||= d.login || ""; f.password.autocomplete = step === "new" ? "new-password" : "current-password";
-  $("doorGo").textContent = { new: "СОЗДАТЬ ВХОД", out: "ВОЙТИ", key: "ПРОВЕРИТЬ И ЗАПОМНИТЬ", ready: "ОБНОВИТЬ СЧЁТ" }[step];
-  $("doorText").textContent = { new: "Придумай логин и пароль. Они нужны, чтобы запереть ключ биржи на этом компьютере. Учебные деньги работают и без входа.", out: "Это вход на биржу, он отдельный от кабинета POLIS/ATLAS. Введи логин и пароль, которые придумал здесь.",
+  $("steps").hidden = $("doorGo").hidden = step === "gone"; $("doorGo").textContent = { new: "СОЗДАТЬ ВХОД", out: "ВОЙТИ", key: "ПРОВЕРИТЬ И ЗАПОМНИТЬ", ready: "ОБНОВИТЬ СЧЁТ" }[step];
+  $("doorText").textContent = { gone: "", new: "Придумай логин и пароль. Они нужны, чтобы запереть ключ биржи на этом компьютере. Учебные деньги работают и без входа.", out: "Это вход на биржу, он отдельный от кабинета POLIS/ATLAS. Введи логин и пароль, которые придумал здесь.",
     key: "Пароль верный. Теперь ключ биржи Bybit: на сайте Bybit открой профиль → API → Создать ключ. Права: чтение и запись, «Контракты» — ордера и позиции. Вывод денег не включай, такой ключ не приму. Скопируй сюда API Key и API Secret. Подойдёт и ключ от Demo Trading.",
     ready: d.key && `${{ live: "Настоящий счёт", demo: "Демо-счёт", testnet: "Тестовая биржа" }[d.key.net]}, ключ …${d.key.tail}. ` + (d.balance ? `На счёте ${num(d.balance.equity)} USD. ` + (d.rights?.trade ? "Торговать этим ключом можно." : "Ключ только для чтения.") + " Режим БИРЖА вверху слева." : d.error || "") }[step];
 }
@@ -321,10 +321,11 @@ async function knock(body) {
     $("doorMsg").textContent = r.ok ? "" : j.error; if (r.ok && body.do === "key") { place = "real"; try { localStorage.setItem("trobot-place", place); } catch { /* no memory, no matter */ } } if (r.ok) { touched = false; for (const n of ["password", "again", "key", "secret"]) $("door").elements[n].value = ""; drawVault(j); load(); }
   } catch { $("doorMsg").textContent = "Бот не отвечает"; } finally { $("doorGo").disabled = false; }
 }
+$("here").onclick = () => { here = true; if (door) drawVault(door); };
 $("door").onsubmit = (e) => {
   e.preventDefault(); const f = $("door").elements, login = f.login.value, password = f.password.value; if (!door) return;
-  if (!door.made) { if (password !== f.again.value) { $("doorMsg").textContent = "Пароли не совпали"; return; } return knock({ do: "create", login, password }); }
-  if (!door.open) return knock({ do: "unlock", login, password });
+  if (!door.made) { if (password !== f.again.value) { $("doorMsg").textContent = "Пароли не совпали"; return; } return knock({ do: "create", login, password, keep: $("doorKeep").checked }); }
+  if (!door.open) return knock({ do: "unlock", login, password, keep: $("doorKeep").checked });
   if (!door.key) return knock({ do: "key", key: f.key.value, secret: f.secret.value });
   knock({ do: "balance" });
 };

@@ -115,3 +115,4 @@ body:not(.couple):not(.sol) .left,body:not(.couple):not(.sol):not(.closed) .righ
 #ticket{margin:10px 0;display:block}#ticket label{display:block;margin-bottom:4px}#ticketText{width:100%;font:inherit;line-height:1.4;background:#0b2b23;color:#3dff7c;border:2px solid #ffd166;padding:8px;resize:vertical}#ticketSay{margin:6px 0;line-height:1.45;font-weight:700}#ticketSay:empty{display:none}#ticketGo{width:100%;background:#0c6b45;color:#eaffd9;min-height:48px}#ticketGo:disabled{background:#4c4a30;opacity:.7}
 #deal .leg+.leg{border-top:2px solid #1c4a47;margin-top:6px;padding-top:6px}#deal .dealSum{margin:6px 0 0;font-weight:700;color:#ffd166}
 #goingSay{font-weight:700;font-size:16px;line-height:1.45;color:#0b5a34;margin:0 0 8px}#goingSay:empty,#goingGo[hidden]{display:none}#goingGo{display:block;text-align:center;text-decoration:none;margin-bottom:10px}.twodeals #bigs{display:none}
+#door #steps[hidden],#door #doorGo[hidden],#door #here[hidden]{display:none!important}

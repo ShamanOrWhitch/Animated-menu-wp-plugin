@@ -45,13 +45,15 @@
   <h2>Счёт</h2><output class="lcd tall" id="account"></output>
   
   <form id="door" autocomplete="off"><ol id="steps"></ol>
-   <p id="goingSay" role="status"></p><a class="key big" id="goingGo" href="https://walkingyog.com/trobot/" target="_blank" rel="noopener" hidden>ОТКРЫТЬ БИРЖУ НА САЙТЕ</a><p id="doorText"></p>
+   <p id="goingSay" role="status"></p><a class="key big" id="goingGo" href="https://walkingyog.com/trobot/#real" target="_blank" rel="noopener" hidden>ОТКРЫТЬ БИРЖУ НА САЙТЕ</a><p id="doorText"></p>
    <label class="wide" data-for="out">Логин<input name="login" maxlength="40" autocomplete="off" spellcheck="false"></label>
    <label class="wide" data-for="out">Пароль<input name="password" class="mask" maxlength="200" autocomplete="off" spellcheck="false"></label>
    <label class="wide" data-for="new">Пароль ещё раз<input name="again" class="mask" maxlength="200" autocomplete="off" spellcheck="false"></label>
    <label class="wide" data-for="key">API Key<input name="key" maxlength="80" autocomplete="off" spellcheck="false"></label>
    <label class="wide" data-for="key">API Secret<input name="secret" class="mask" maxlength="120" autocomplete="off" spellcheck="false"></label>
+   <label class="wide check" data-for="out"><input type="checkbox" id="doorKeep" checked> Запомнить меня на этом компьютере</label>
    <button class="key" id="doorGo"></button>
+   <button type="button" class="key" id="here" data-for="gone" hidden>ПОСТАВИТЬ ДРУГОЙ КЛЮЧ НА ЭТОМ КОМПЬЮТЕРЕ</button>
    <div class="grid" data-for="in"><button type="button" class="key" id="lock">ВЫЙТИ</button><button type="button" class="key" id="drop">УБРАТЬ КЛЮЧ</button></div>
    <div id="moveBox" hidden><p><b>ПЕРЕНЕСТИ БИРЖУ НА СЕРВЕР</b><br>Будет работать без этого компьютера, управлять со страницы сайта. Введи логин и пароль, с которыми входишь на сайте.</p><label class="wide">Логин сайта<input id="moveName" maxlength="40" autocomplete="off" spellcheck="false"></label><label class="wide">Пароль сайта<input id="moveWord" class="mask" maxlength="200" autocomplete="off" spellcheck="false"></label><button type="button" class="key" id="moveGo">ПЕРЕНЕСТИ</button></div>
    <button type="button" class="key" id="lost" data-for="lost">ЗАБЫЛ ПАРОЛЬ</button>
@@ -89,7 +91,7 @@
 <section class="desert" id="desert"><h2>Монеты с ровным ритмом <button class="key" id="scan">ОБНОВИТЬ</button></h2><div id="coins"></div><p id="leaders"></p></section>
 <div id="homeWhere" hidden></div><section id="homeDoor" hidden></section>
 <section class="tube" id="sol" hidden>
-  <form id="whoForm" hidden autocomplete="off"><b id="whoTitle">ВХОД В КАБИНЕТ</b><p id="whoText"></p><label>Логин<input id="whoName" autocomplete="off" spellcheck="false" maxlength="40"></label><label>Пароль, можно пустой<input id="whoPass" class="mask" autocomplete="off" spellcheck="false" maxlength="200"></label><label class="check"><input type="checkbox" id="whoKeep"> Помнить меня на этом компьютере</label><div class="keys"><button class="key big" id="whoGo">ВОЙТИ</button><button class="key" type="button" id="whoMake">СОЗДАТЬ СВОЙ ВХОД</button></div><p id="whoMsg" role="status"></p></form>
+  <form id="whoForm" hidden autocomplete="off"><b id="whoTitle">ВХОД В КАБИНЕТ</b><p id="whoText"></p><label>Логин<input id="whoName" autocomplete="off" spellcheck="false" maxlength="40"></label><label>Пароль, можно пустой<input id="whoPass" class="mask" autocomplete="off" spellcheck="false" maxlength="200"></label><label class="check"><input type="checkbox" id="whoKeep" checked> Помнить меня на этом компьютере</label><div class="keys"><button class="key big" id="whoGo">ВОЙТИ</button><button class="key" type="button" id="whoMake">СОЗДАТЬ СВОЙ ВХОД</button></div><p id="whoMsg" role="status"></p></form>
   <div id="whoBar"><span id="whoAmI"></span><button class="key" id="whoOut">ВЫЙТИ</button></div>
   <div id="walletBar"><button class="key" id="walletGo">ПОДКЛЮЧИТЬ PHANTOM</button><div><b id="walletSay" role="status"></b><p id="walletHelp"></p></div><button class="key" id="walletOff" hidden>ОТКЛЮЧИТЬ</button></div>
   <div class="keys" id="tabs" role="tablist"><button class="key" data-tab="bot">ТРОБОТ</button><button class="key" data-tab="orca">МОИ ПОЗИЦИИ ORCA</button><button class="key" data-tab="swap">ОБМЕНЯТЬ САМОМУ</button><button class="key" data-tab="lab">УЧЕБНЫЙ СБОРЩИК</button></div>
