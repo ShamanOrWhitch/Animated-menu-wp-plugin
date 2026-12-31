@@ -185,7 +185,11 @@ $("run").onclick = async () => {
   ready = 0; await act({ do: "set", patch: { running: true }, sure: true });
 };
 /* The deal, all of it in one place and at the very top, as at the exchange (the owner, 31.12.2026: "хоп, посмотрю, и сразу всё на виду"). */
+/* How much stands above the picture: what is left of the window belongs to the chart, the book, the deal and the trend. */
+const fitView = () => { const v = $("view"); if (!v || !v.offsetParent) return; const x = Math.round(v.getBoundingClientRect().top + scrollY) + "px"; if (document.documentElement.style.getPropertyValue("--above") !== x) document.documentElement.style.setProperty("--above", x); };
+addEventListener("resize", fitView);
 function drawDeal(s) {
+  fitView();
   const q = s.position, box = $("deal"), c = s.config; box.hidden = !q || !!s.couple || place === "offline" && !q; if (box.hidden) return; const money = (x) => (x < 0 ? "−" : "+") + "$" + num(Math.abs(x)), now = q.qty * (s.price - q.avg), worth = Math.abs(q.qty) * q.avg, short = q.qty < 0;
   $("dealWhat").textContent = (short ? "ШОРТ " : "ЛОНГ ") + coin(c.symbol) + (c.lever > 1 ? " ×" + num(c.lever, c.lever % 1 ? 1 : 0) : ""); $("dealFrom").textContent = `${num(Math.abs(q.qty), 1)} ${coin(c.symbol)} · $${num(worth, 0)} · вход ${price(q.avg)} · сейчас ${price(s.price)}`; $("dealNow").textContent = money(now) + "  (" + (now < 0 ? "−" : "+") + num(Math.abs(now / worth * c.lever * 100), 1) + "%)"; $("dealNow").className = now < 0 ? "bad" : "good";
   const at = (o) => o.role === "SL" ? "стоп" : /^TP/.test(o.role) ? "цель" : o.role === "OUT" ? "закрываю" : /^A\d/.test(o.role) ? "вход" : o.role, l = s.orders.filter((o) => o.price).map((o) => ({ name: at(o), p: o.price, usd: o.reduce || /^(SL|TP|OUT)/.test(o.role) ? (short ? q.avg - o.price : o.price - q.avg) * Math.min(o.qty, Math.abs(q.qty)) : null, sum: o.qty * o.price })); if (q.guard) l.push({ name: "запас", p: q.guard, usd: (short ? q.avg - q.guard : q.guard - q.avg) * Math.abs(q.qty) }); l.sort((x, y) => (x.p - y.p) * (short ? -1 : 1));
