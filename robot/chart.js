@@ -17,21 +17,23 @@ function rounds(hi, lo, n) { const out = [], one = (hi - lo) / Math.max(1, n); i
 const goalsOf = (o) => o?.outs?.length ? [...o.outs] : o?.goal ? [o.goal] : [];
 const ratioOf = (o) => { const st = o.trail ?? o.stop; return st && o.goal ? { ...o, ratio: Math.abs(Math.log(o.goal / o.avg)) / Math.max(1e-6, Math.abs(Math.log(st / o.avg))) } : o; };
 function moved(o) { const q = Chart.pull; if (!o || !q) return o; if (q.kind === "stop") return ratioOf({ ...o, stop: q.p, trail: null, hand: true }); const l = goalsOf(o); l[q.i] = q.p; l.sort((x, y) => (x - y) * o.up); return ratioOf({ ...o, outs: l, goal: l.at(-1), hand: true }); }
+/** The lines of a coin that still hold: when the deal they were drawn for is over, they are spent, and a new touch must not bring the old stop back. */
+const living = (l, s, sym) => l && !s.position && (s.fills || []).some((f) => f.symbol === sym && f.profit !== null && f.time > (l.t || 0)) ? null : l;
 /* The steps of the entry: the prices of the owner, by the field or by a press in the book. They belong to a deal that has not begun. */
 async function setAdds(list) {
   const o = Chart.data?.out, s = last, sym = s?.config.symbol; if (!sym) return; if (!s.config.rule || !o) { $("msg").textContent = "Сначала включи «ЦЕЛЬ И СТОПЫ: свои»"; return; } if (s.position) { $("msg").textContent = "Сделка уже открыта. Ступеньки ставятся до входа"; return; }
-  const have = { ...s.config, ...draft }.lines, was = have?.[sym], cur = was && was.up === o.up && !was.since ? { ...was } : { up: o.up, stop: null, goals: [] }; if (list.length) cur.adds = list; else delete cur.adds; const all = { ...have, [sym]: { ...cur, t: s.now ?? Date.now(), since: null } };
+  const have = { ...s.config, ...draft }.lines, was = living(have?.[sym], s, sym), cur = was && was.up === o.up && !was.since ? { ...was } : { up: o.up, stop: null, goals: [] }; if (list.length) cur.adds = list; else delete cur.adds; const all = { ...have, [sym]: { ...cur, t: s.now ?? Date.now(), since: null } };
   if (draft) return turn({ lines: all }); await set({ lines: all }); await fetchChart(true);
 }
 /* A price is chosen in the book: on the way to the stop it is a step of the entry, on the way we go it is a goal. The same price once more takes it off. */
 async function pickPrice(p) {
   const o = Chart.data?.out, s = last; if (!o || !s) return; if (s.config.running) { $("msg").textContent = "Робот работает. Чтобы ставить цены щелчком, нажми ПАУЗА до входа в сделку"; return; } if (s.position) return setAdds([]);
-  const near = (x) => Math.abs(x / p - 1) < 0.0004, mine = s.config.lines?.[s.config.symbol], adds = mine?.adds || [], goals = mine?.goals || [];
+  const near = (x) => Math.abs(x / p - 1) < 0.0004, mine = living(s.config.lines?.[s.config.symbol], s, s.config.symbol), adds = mine?.adds || [], goals = mine?.goals || [];
   if ((s.price - p) * o.up > 0) { if ((o.stop && (p - o.stop) * o.up <= 0)) { $("msg").textContent = "Эта цена за стопом"; return; } return setAdds(adds.some(near) ? adds.filter((x) => !near(x)) : [...adds, p]); }
   await setLines({ goals: () => goals.some(near) ? goals.filter((x) => !near(x)) : [...goals, p].sort((x, y) => (x - y) * o.up) });
 }
 async function setLines(change) {
-  const o = Chart.data?.out, s = last, sym = s?.config.symbol; if (!o || !sym) return; const since = o.held ? o.since0 : null, have = { ...s.config, ...draft }.lines, was = have?.[sym], cur = was && was.up === o.up && (was.since || null) === since ? { ...was, goals: [...was.goals] } : { up: o.up, stop: null, goals: [] };
+  const o = Chart.data?.out, s = last, sym = s?.config.symbol; if (!o || !sym) return; const since = o.held ? o.since0 : null, have = { ...s.config, ...draft }.lines, was = living(have?.[sym], s, sym), cur = was && was.up === o.up && (was.since || null) === since ? { ...was, goals: [...was.goals] } : { up: o.up, stop: null, goals: [] };
   if (!cur.goals.length && (o.held || change.goals)) cur.goals = goalsOf(o); if (change.stop) cur.stop = change.stop; if (change.goals) cur.goals = change.goals(cur.goals); const all = { ...have }; if (change.off) delete all[sym]; else all[sym] = { ...cur, t: s.now ?? Date.now(), since }; if (draft) return turn({ lines: all }); await set({ lines: all }); await fetchChart(true);   // while a slider waits for ПРИМЕНИТЬ, the lines wait with it
 }
 const places = (step) => Math.max(0, Math.min(8, -Math.floor(Math.log10(step) + 1e-9)));
