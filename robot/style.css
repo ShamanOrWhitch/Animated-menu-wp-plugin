@@ -116,3 +116,4 @@ body:not(.couple):not(.sol) .left,body:not(.couple):not(.sol):not(.closed) .righ
 #deal .leg+.leg{border-top:2px solid #1c4a47;margin-top:6px;padding-top:6px}#deal .dealSum{margin:6px 0 0;font-weight:700;color:#ffd166}
 #goingSay{font-weight:700;font-size:16px;line-height:1.45;color:#0b5a34;margin:0 0 8px}#goingSay:empty,#goingGo[hidden]{display:none}#goingGo{display:block;text-align:center;text-decoration:none;margin-bottom:10px}.twodeals #bigs{display:none}
 #door #steps[hidden],#door #doorGo[hidden],#door #here[hidden]{display:none!important}
+@media(max-width:1000px){header .plate:nth-child(2){flex-wrap:wrap}#top,#mode{flex:1 1 200px;min-width:0}}
