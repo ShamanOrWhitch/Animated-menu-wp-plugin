@@ -14,7 +14,7 @@ let ticket = recall("trobot-cloud-pass"), lives = recall("trobot-lives") === "se
 const CLOUDY = /^\/api\/(solana|pair)/, TRADE = /^\/api\/(real$|(chart|flow)-real)/;
 /* The exchange lives at the server too (the owner, 31.12.2026: "everything must open there, only there"). The page asks several times a second, as it does at home; the server
    is far and small, so one answer serves for a while and one question is never asked twice at once. */
-const fresh = new Map(), HOLD = (path) => path === "/api/real" ? 1500 : path.startsWith("/api/flow") ? 1300 : 6000;
+const fresh = new Map(), HOLD = (path) => (window.TROBOT_APP ? 4 : 1) * (path === "/api/real" ? 1500 : path.startsWith("/api/flow") ? 1300 : 6000);   // in the phone four times more seldom: the antenna eats the battery
 async function trade(path, body) {
   if (body) { fresh.clear(); const r = await cloud(path, body); if (r.status === 200) fresh.set(path, { at: Date.now(), r }); return r; }
   const k = fresh.get(path); if (k?.wait) return k.wait; if (k && Date.now() - k.at < HOLD(path)) return k.r; const wait = cloud(path).finally(() => { if (fresh.get(path)?.wait === wait) fresh.delete(path); }); fresh.set(path, { wait }); const r = await wait;
