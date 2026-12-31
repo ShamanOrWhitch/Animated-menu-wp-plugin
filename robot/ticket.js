@@ -30,7 +30,7 @@ const Ticket = (() => {
   function patch(o, symbol, now, beside = null) {
     const mine = { up: o.side, stop: o.stop, goals: o.goals, ...(o.adds.length ? { adds: o.adds } : {}), ...(o.none ? { none: true } : {}), once: true, t: now, since: null };
     if (beside) { const slot = beside.lines?.[symbol]?.up === beside.side ? "lines2" : beside.lines2?.[symbol]?.up === beside.side ? "lines" : "lines2"; return { twin: true, longs: true, shorts: true, [slot]: { ...beside[slot], [symbol]: mine } }; }
-    return { symbol, coins: symbol.replace(/USDT$/, ""), mode: "auto", longs: o.side > 0, shorts: o.side < 0, rule: true, enter: "average", ...(o.lever ? { lever: o.lever } : {}), ...(o.risk ? { maxLoss: o.risk } : {}), outof: Math.max(1, Math.min(6, o.goals.length)), ...(o.adds.length ? {} : { into: 4 }), lines: { [symbol]: mine }, lines2: {} };
+    return { symbol, mode: "auto", longs: o.side > 0, shorts: o.side < 0, rule: true, enter: "average", ...(o.lever ? { lever: o.lever } : {}), ...(o.risk ? { maxLoss: o.risk } : {}), outof: Math.max(1, Math.min(6, o.goals.length)), ...(o.adds.length ? {} : { into: 4 }), lines: { [symbol]: mine }, lines2: {} };
   }
   return { read, check, patch };
 })();
