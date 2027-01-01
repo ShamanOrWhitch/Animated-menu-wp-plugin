@@ -275,14 +275,19 @@ function paintSigns(g, { d, ks, w, right, bottom }) {
     else { box("#56687c", [[x - 15, 32, 32, 9], [x - 9, 26, 20, 8]]); box("#8296ab", [[x - 7, 26, 11, 3], [x - 13, 32, 8, 3]]); box("#ffd84a", [[x + 1, 42, 5, 5], [x - 3, 46, 8, 3], [x - 2, 49, 4, 6]]); }
   }
 }
+/* The last figure that is still to be played: the double ones before the rest. */
+function figureNow(d) { const l = (d?.figures || []).filter((f) => f.alive && f.kind !== "cross"); return l.findLast((f) => f.kind === "double" || f.kind === "head") || l.at(-1) || null; }
 /* Where the market went, as the eye reads it: a strip under the candles, green up, red down, grey neither. And the figures
    with their names; those the bot trades are bright. */
 function paintEyes(g, { d, ks, X, y, w, right, bottom }) {
   const at = (t) => { let lo = 0, hi = ks.length; while (lo < hi) { const m = lo + hi >> 1; if (ks[m][0] < t) lo = m + 1; else hi = m; } return lo; }, first = ks[0][0];
   let j = 0; ks.forEach((k, i) => { while (j + 1 < d.ways.length && d.ways[j + 1].t <= k[0]) j += 1; const way = d.ways[j].way; g.fillStyle = way > 0 ? "#8a4ae0" : way < 0 ? "#d9a21b" : "#40524e"; g.fillRect(i * w, bottom - 6, Math.ceil(w), 6); });
   for (const f of [...d.figures].reverse()) {
-    if (f.kind === "cross" || f.t < first || f.t > ks.at(-1)[0]) continue; const color = f.traded ? "#ffffff" : "#8fb8a8", pts = f.marks.map((m) => [X(at(m.t)), y(m.price)]), end = [X(at(f.t)), y(ks[at(f.t)][4])];
-    g.strokeStyle = color; g.lineWidth = f.traded ? 2 : 1; g.beginPath(); pts.forEach(([x, q], i) => i && f.kind !== "break" ? g.lineTo(x, q) : g.moveTo(x, q)); if (f.kind === "break") g.lineTo(...pts.at(-1)); g.lineTo(...end); g.stroke(); g.lineWidth = 1; for (const [x, q] of pts) { g.fillStyle = color; g.fillRect(x - 2, q - 2, 5, 5); }
+    if (f.kind === "cross" || f.t < first || f.t > ks.at(-1)[0]) continue; const color = f.traded ? "#ffffff" : "#8fb8a8", pts = f.marks.filter((m) => m.t >= first).map((m) => [X(at(m.t)), y(m.price)]), end = [X(at(f.t)), y(ks[at(f.t)][4])];
+    g.strokeStyle = color; g.lineWidth = f.traded ? 2 : 1; g.setLineDash(f.quiet ? [5, 4] : []); g.beginPath(); pts.forEach(([x, q], i) => i && f.kind !== "break" ? g.lineTo(x, q) : g.moveTo(x, q)); if (pts.length) { if (f.kind === "break") g.lineTo(...pts.at(-1)); g.lineTo(...end); } g.stroke(); g.lineWidth = 1; for (const [x, q] of pts) { g.fillStyle = color; g.fillRect(x - 2, q - 2, 5, 5); }
+    g.setLineDash([]);
+    // Which way it looks: an arrow from the candle that proved it to its goal. Only while it is alive.
+    if (f === figureNow(d)) { const up = f.side > 0, [x, q] = end, aim = Math.max(8, Math.min(bottom - 14, y(f.goal))), ink = up ? COLOR.up : COLOR.down; g.strokeStyle = g.fillStyle = ink; g.lineWidth = 2; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(x, q); g.lineTo(x, aim); g.stroke(); g.setLineDash([]); g.lineWidth = 1; g.beginPath(); g.moveTo(x, aim - (up ? 7 : -7)); g.lineTo(x - 6, aim + (up ? 3 : -3)); g.lineTo(x + 6, aim + (up ? 3 : -3)); g.fill(); }
   }
 }
 
