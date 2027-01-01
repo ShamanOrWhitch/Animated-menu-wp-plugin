@@ -312,7 +312,7 @@ function watchWalls(old, { key, rows, best, usual, trades, now }) {
 function paintFlow() {
   const { g, W, H } = sized($("ladder")), f = Chart.flow, s = Chart.state;
   if (!f || !f.b.length || !f.a.length || f.symbol !== s.config.symbol) { g.fillStyle = COLOR.up; g.fillText("ЖДУ СТАКАН…", 12, 20); return; }
-  const tick = f.tick || f.a[1]?.[0] - f.a[0][0] || f.a[0][0] * 1e-4, row = 15, mid = (f.b[0][0] + f.a[0][0]) / 2, half = Math.max(5, Math.floor((H * 0.74 - 44) / 2 / row)), n = places(tick), step = tick * (Chart.step || Math.max(1, Math.ceil(Math.max(f.a.at(-1)[0] - f.a[0][0], f.b[0][0] - f.b.at(-1)[0]) / tick / half))); drawBigs(f, tick, n);
+  const tick = f.tick || f.a[1]?.[0] - f.a[0][0] || f.a[0][0] * 1e-4, row = 15, mid = (f.b[0][0] + f.a[0][0]) / 2, half = Math.max(5, Math.floor((H * 0.74 - 44) / 2 / row)), n = places(tick), step = tick * Math.max(1, Math.min(Chart.step || Math.ceil(Math.max(f.a.at(-1)[0] - f.a[0][0], f.b[0][0] - f.b.at(-1)[0]) / tick / half) || 1, Math.floor(f.b[0][0] / tick / (half + 1))));   // never so coarse that the rows go under nothing: of CHZ they did drawBigs(f, tick, n);
   // Buyers are put down to the step under them, sellers up to the one above: the gap between them stays seen.
   const sum = (list, how) => { const m = new Map(); for (const [p, q] of list) { const k = how(p / step + (how === Math.floor ? 1e-6 : -1e-6)); m.set(k, (m.get(k) || 0) + p * q); } return m; };
   const B = sum(f.b, Math.floor), A = sum(f.a, Math.ceil), bought = new Map(), sold = new Map();
