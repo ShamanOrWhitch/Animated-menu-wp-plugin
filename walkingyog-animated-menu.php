@@ -2,12 +2,12 @@
 /**
  * Plugin Name: WalkingYog Animated Space Menu
  * Description: Spatial animated WordPress menu with a central GIF/PNG/MP4, visual focal-point calibration and automatic radial navigation.
- * Version: 0.32.2
+ * Version: 0.33.0
  * Author: WalkingYog
  * Text Domain: walkingyog-animated-menu
  */
 defined('ABSPATH') || exit;
-define('WYA_MENU_VERSION', '0.32.2');
+define('WYA_MENU_VERSION', '0.33.0');
 define('WYA_MENU_FILE', __FILE__);
 define('WYA_MENU_URL', plugin_dir_url(__FILE__));
 define('WYA_MENU_PATH', plugin_dir_path(__FILE__));
@@ -47,7 +47,7 @@ final class WalkingYog_Animated_Menu {
         wp_enqueue_script('wya-menu-admin', WYA_MENU_URL . 'assets/js/admin.js', ['jquery'], WYA_MENU_VERSION, true);
     }
 
-    /** 0.7.0: пункт «Тробот» ведёт на учебный пульт, который лежит в самом плагине. */
+    /** 0.7.0: пункт «Тробот» ведёт на пульт робота-трейдера (учёба на истории, настоящие деньги: Solana и Bybit API), который лежит в самом плагине. */
     public function robot_item($items, $settings = []) {
         $items = is_array($items) ? $items : [];
         if (isset($settings['robot']['enabled']) && !$settings['robot']['enabled']) return $items;
@@ -55,7 +55,7 @@ final class WalkingYog_Animated_Menu {
             if (rtrim((string) wp_parse_url($item['url'] ?? '', PHP_URL_PATH), '/') === rtrim((string) wp_parse_url(home_url('/trobot/'), PHP_URL_PATH), '/')) return $items;
         }
         $items[] = [
-            'title' => 'Тробот', 'url' => home_url('/trobot/'), 'description' => 'робот-трейдер · учебные деньги',
+            'title' => 'Тробот', 'url' => home_url('/trobot/'), 'description' => 'робот-трейдер · учёба на истории и настоящие деньги · Solana и Bybit API',
             'icon' => WYA_MENU_URL . 'robot/icon.svg', 'preview' => WYA_MENU_URL . 'robot/preview.webp', 'external' => 0, 'new_tab' => 0,
             'enabled' => 1, 'ring' => 0, 'order' => 999,
         ];

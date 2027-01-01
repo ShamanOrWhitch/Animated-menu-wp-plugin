@@ -224,7 +224,7 @@ final class WYA_Admin {
 
                 <section class="wya-panel">
                     <h2>6. Пункты меню</h2>
-                    <p><label><input type="checkbox" name="wya_menu_settings[robot][enabled]" value="1" <?php checked(!empty($s['robot']['enabled'])); ?>> Показывать пункт «Тробот» (учебный пульт робота, страница <code>/trobot/</code>).</label></p>
+                    <p><label><input type="checkbox" name="wya_menu_settings[robot][enabled]" value="1" <?php checked(!empty($s['robot']['enabled'])); ?>> Показывать пункт «Тробот» (пульт робота-трейдера: учёба и настоящая торговля, страница <code>/trobot/</code>).</label></p>
                     <p>Каждый пункт остаётся настоящим <code>&lt;a href&gt;</code>. На desktop выбирается только фактически наведённый пункт. На touch первый тап фокусирует, второй открывает.</p>
                     <div id="wya-items" class="wya-items">
                         <?php foreach ($s['items'] as $i=>$item): self::render_item($i,$item); endforeach; ?>

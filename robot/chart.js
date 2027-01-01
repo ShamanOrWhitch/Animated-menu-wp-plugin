@@ -276,7 +276,8 @@ function paintSigns(g, { d, ks, w, right, bottom }) {
   }
 }
 /* The last figure that is still to be played: the double ones before the rest. */
-function figureNow(d) { const l = (d?.figures || []).filter((f) => f.alive && f.kind !== "cross"); return l.findLast((f) => f.kind === "double" || f.kind === "head") || l.at(-1) || null; }
+function figureNow(d) { const p = typeof last === "object" && last?.config?.symbol === d?.symbol ? last.price : null, l = (d?.figures || []).filter((f) => f.alive && f.kind !== "cross" && !(p && ((p - f.stop) * f.side <= 0 || (f.goal - p) * f.side <= 0)));   // the candle is not closed yet, but the price is through already: it is over
+  return l.findLast((f) => f.kind === "double" || f.kind === "head") || l.at(-1) || null; }
 /* Where the market went, as the eye reads it: a strip under the candles, green up, red down, grey neither. And the figures
    with their names; those the bot trades are bright. */
 function paintEyes(g, { d, ks, X, y, w, right, bottom }) {
